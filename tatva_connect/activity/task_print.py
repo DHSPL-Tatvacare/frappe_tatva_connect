@@ -58,7 +58,7 @@ def letter_head_for(task):
 	axes = grain.of(row.reference_doctype, row.reference_docname) if row.reference_doctype == "CRM Lead" else ("", "", "")
 	if not any(axes) and row.custom_task_type:
 		axes = grain.own_of(frappe.get_cached_doc("CRM Task Type", row.custom_task_type))
-	cols = {axis: col for axis, col in zip(grain.AXES, grain.own_columns(LETTER_HEAD), strict=True) if col}
+	cols = _grain_columns()
 	if not cols:
 		return None
 	rows = frappe.get_all(LETTER_HEAD, filters={"disabled": 0}, fields=["name", *cols.values()])  # authz-ok: tier-a — presentation config, read only after the task's own read gate
@@ -68,12 +68,31 @@ def letter_head_for(task):
 	return hit["name"] if hit else None
 
 
+def _grain_columns():
+	"""{axis: column} for the grain axes Letter Head carries, read from its schema."""
+	return {axis: col for axis, col in zip(grain.AXES, grain.own_columns(LETTER_HEAD), strict=True) if col}
+
+
+def stamp_letter_head(doc, method=None, print_settings=None):
+	"""CRM Task before_print: a print with no Letter Head picked (the SPA preview, printview, PDF) takes the one its grain picks."""
+	doc.letter_head = letter_head_for(doc.name)
+
+
+def refuse_same_grain(doc, method=None):
+	"""Letter Head validate: two enabled Letter Heads on one grain would leave its tasks unprintable, so the second is refused."""
+	cols = _grain_columns()
+	if doc.disabled or not any(doc.get(c) for c in cols.values()):
+		return
+	for other in frappe.get_all(LETTER_HEAD, filters={"disabled": 0, "name": ["!=", doc.name or ""]}, fields=["name", *cols.values()]):  # authz-ok: tier-a — a uniqueness check inside the Letter Head's own save
+		if all(grain.same(doc.get(c), other.get(c)) for c in cols.values()):
+			frappe.throw(_("{0} already prints on this grain. Disable it or change its grain first.").format(other.name), title=_("Same grain"))
+
+
 @frappe.whitelist(methods=["GET"])
 def preview(task):
-	"""The task's print preview as Desk draws it, and the Letter Head its PDF is made with."""
+	"""The task's print preview as Desk draws it, and the PDF engine its format names."""
 	posture.require("CRM Task", "read", doc=task)
-	letterhead = letter_head_for(task)
-	shown = get_html_and_style("CRM Task", str(task), PRINT_FORMAT, no_letterhead=0, letterhead=letterhead)
+	shown = get_html_and_style("CRM Task", str(task), PRINT_FORMAT, no_letterhead=0)
 	# The engine is the format's own setting; `download_pdf` would otherwise force wkhtmltopdf over it.
 	generator = frappe.db.get_value("Print Format", PRINT_FORMAT, "pdf_generator")
-	return {"html": shown["html"], "style": shown["style"], "format": PRINT_FORMAT, "letterhead": letterhead, "pdf_generator": generator}
+	return {"html": shown["html"], "style": shown["style"], "format": PRINT_FORMAT, "pdf_generator": generator}

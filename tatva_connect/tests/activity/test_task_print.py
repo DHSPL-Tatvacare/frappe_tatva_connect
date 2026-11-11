@@ -61,12 +61,21 @@ class TestTaskPrint(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			task_print.preview(todo)
 
-	def test_the_most_specific_letter_head_wins(self):
-		def letter_head(name, **axes):
-			return frappe.get_doc({"doctype": "Letter Head", "letter_head_name": name, "source": "HTML",
-								   "content": "<p>x</p>", **axes}).insert(ignore_permissions=True).name
+	def test_a_print_with_no_letter_head_picked_takes_the_most_specific_grain_one(self):
+		_letter_head("ZZ TP Vertical", grain_vertical=GRAIN["vertical"])
+		_letter_head("ZZ TP Program", grain_vertical=GRAIN["vertical"], grain_program=GRAIN["program"])
+		_letter_head("ZZ TP Sitewide")
+		# frappe's own render, as /printview and download_pdf call it with no Letter Head passed in.
+		html = frappe.get_print("CRM Task", self.task, task_print.PRINT_FORMAT, no_letterhead=0)
+		self.assertIn("ZZ TP Program", html)
+		self.assertNotIn("ZZ TP Vertical", html)
 
-		letter_head("ZZ TP Vertical", grain_vertical=GRAIN["vertical"])
-		program = letter_head("ZZ TP Program", grain_vertical=GRAIN["vertical"], grain_program=GRAIN["program"])
-		letter_head("ZZ TP Sitewide")
-		self.assertEqual(task_print.preview(self.task)["letterhead"], program)
+	def test_a_second_letter_head_on_the_same_grain_is_refused(self):
+		_letter_head("ZZ TP First", grain_vertical=GRAIN["vertical"], grain_group=GRAIN["group"])
+		with self.assertRaises(frappe.ValidationError):
+			_letter_head("ZZ TP Second", grain_vertical=GRAIN["vertical"], grain_group=GRAIN["group"])
+
+
+def _letter_head(name, **axes):
+	return frappe.get_doc({"doctype": "Letter Head", "letter_head_name": name, "source": "HTML",
+						   "content": f"<p>{name}</p>", **axes}).insert(ignore_permissions=True).name

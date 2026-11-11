@@ -291,6 +291,8 @@ doc_events = {
 	# The type every new ticket is born with stays on every business line, or other lines' new tickets are refused.
 	"HD Ticket Type": {"validate": "tatva_connect.helpdesk.classification.keep_default_type_on_every_line"},
 	"HD Settings": {"validate": "tatva_connect.helpdesk.classification.keep_default_type_on_every_line"},
+	# Two enabled Letter Heads on one grain would leave its tasks unprintable; the second is refused.
+	"Letter Head": {"validate": "tatva_connect.activity.task_print.refuse_same_grain"},
 	# A finished lead_import job stamps its outcome back onto the CRM Lead Import it came from.
 	"CRM Bulk Job": {"on_update": "tatva_connect.lead_import.api.follow_job_status"},
 	# The email a notice sends inside its recipient's quiet hours takes the hours' end as its send_after.
@@ -363,6 +365,8 @@ doc_events = {
 		"validate": ["tatva_connect.notifications.events.reset_reminder_stamps"],
 		# a task notes the last bulk action that created or changed it, as a lead does
 		"before_save": ["tatva_connect.notifications.batch.stamp"],
+		# a task printed with no Letter Head picked (SPA preview, printview, PDF) gets its grain's; Desk's print page keeps its own pick
+		"before_print": ["tatva_connect.activity.task_print.stamp_letter_head"],
 		"on_update": [
 			# Review flow: copy a Document Review task's Approved/Rejected verdict onto its File (badge).
 			"tatva_connect.tasks.review_mirror.mirror_review_outcome",
@@ -858,8 +862,11 @@ fixtures = [
 		"CRM Holiday List-grain_column_program",
 		"CRM Holiday List-grain_program",
 		# A Letter Head prints on the tasks its grain covers; blank grain = left to frappe's default.
+		"Letter Head-applies_to_section",
 		"Letter Head-grain_vertical",
+		"Letter Head-grain_column_group",
 		"Letter Head-grain_group",
+		"Letter Head-grain_column_program",
 		"Letter Head-grain_program",
 		"FCRM Note-custom_lsq_activity_id",
 		# The SKU's plan length and the sale row's dates — renewal is derived from the two, never typed. By name, not dt-in: crm owns the product catalog and a vacuum would sweep its own fields the day it adds one.
