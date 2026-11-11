@@ -76,6 +76,13 @@ class TestMastersFollowTheTicketLine(FrappeTestCase):
 		self.classify(self.a_ticket(GOODFLIP), self.a_sub_type("ZZ Reconnection", GOODFLIP))
 		self.classify(self.a_ticket(GOODFLIP), self.a_sub_type("ZZ Other", ("", "", "")))
 
+	def test_a_type_whose_line_fields_were_never_set_holds_for_every_line(self):
+		blank = frappe.get_doc({"doctype": "HD Ticket Type", "__newname": "ZZ Never Lined Type"}).insert()
+		self.assertIsNone(frappe.db.get_value("HD Ticket Type", blank.name, "custom_vertical"), "every type on prod reads NULL here")
+		ticket = self.a_ticket(GOODFLIP)
+		ticket.ticket_type = blank.name
+		ticket.save()
+
 	def test_a_line_s_own_rule_holds_on_its_tickets_and_others_meet_the_every_line_rule(self):
 		self.a_rule("Resolved", demands=["ticket_type"])
 		self.a_rule("Resolved", ANAYA, demands=["custom_internal_team"])

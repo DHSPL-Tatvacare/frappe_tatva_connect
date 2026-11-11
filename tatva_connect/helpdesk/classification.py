@@ -93,7 +93,8 @@ def refuse_other_line(doc):
 		if not value or not (moved or doc.has_value_changed(fieldname)):
 			continue
 		target = doc.meta.get_field(fieldname).options
-		if frappe.db.exists(target, {"name": value, **filters}):
+		# get_all as the picker asks, never db.exists: only frappe's list engine reads a NULL line field as blank (every line).
+		if frappe.get_all(target, filters={"name": value, **filters}, limit=1):  # authz-ok: tier-a — a line check inside the ticket's own save
 			continue
 		throw_by_audience(
 			_("{0} is set up for another business line, not this ticket's. Pick one this ticket offers.").format(frappe.bold(labels.shown(doc.doctype, fieldname, value))),
