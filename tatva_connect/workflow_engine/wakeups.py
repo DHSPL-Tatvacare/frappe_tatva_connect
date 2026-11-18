@@ -264,8 +264,11 @@ def drive_journey(name, skip_locked=False):
 		)
 		if not claimed:
 			return  # already claimed/advanced by another driver, or no longer parked (idempotent)
-		if _workflow_retired(claimed.workflow):
-			return  # W10 — retired means nothing is in flight, from the instant the lifecycle commits
+		retired = _workflow_retired(claimed.workflow)
+		if retired:
+			# W10 — ended here, not skipped: a skipped row stays due and holds the head of every pass until the stop job reaches it.
+			interpreter._stop_matching({"name": name}, f"Workflow {retired.lower()} ({claimed.workflow})")
+			return
 		# An older run mid-step makes a booked Restart wait a pass; any failure from here on is the walk's to classify.
 		interpreter.advance(frappe.get_doc(JOURNEY_DT, name), ready=triggers.clear_to_start)
 	except Exception:
@@ -276,7 +279,7 @@ def drive_journey(name, skip_locked=False):
 
 
 def _workflow_retired(workflow):
-	"""W10 — has this journey's workflow stopped being AVAILABLE? Retiring IS killing, so nothing may run.
+	"""W10 — the state that retired this journey's workflow (Suspended, Archived, or Deleted when the row is gone), else None.
 
 	Suspended and Archived, from `RETIRED_STATES`, so this door and the transition that kills cannot disagree.
 
@@ -289,7 +292,10 @@ def _workflow_retired(workflow):
 	"""
 	from tatva_connect.tatva_connect.doctype.crm_workflow.crm_workflow import RETIRED_STATES
 
-	return frappe.db.get_value("CRM Workflow", workflow, "lifecycle_state") in RETIRED_STATES
+	state = frappe.db.get_value("CRM Workflow", workflow, "lifecycle_state")
+	if state is None:
+		return "Deleted"  # a forced delete leaves its frozen versions, so the graph would still run
+	return state if state in RETIRED_STATES else None
 
 
 def due_journeys(limit=None):

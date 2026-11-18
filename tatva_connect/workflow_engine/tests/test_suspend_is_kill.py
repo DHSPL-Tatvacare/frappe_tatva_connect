@@ -228,10 +228,9 @@ class TestSuspendIsKill(_KillCase):
 
 		wakeups.drive_journey(self.journeys[0].name)
 
-		self.assertEqual(
-			self._state(self.journeys[0].name).status, "Parked",
-			"a suspended workflow's journey was claimed and driven",
-		)
+		# Claimed only to be ended: no node runs, and a Stopped row no longer holds the head of every drain pass.
+		self.assertEqual(fixtures.logs(self.journeys[0].name), [], "a suspended workflow executed a node")
+		self._assert_stopped(self.journeys[0].name, "Workflow suspended")
 
 	def test_an_active_workflows_journey_is_still_claimable(self):
 		"""The other direction, or the gate above could be satisfied by refusing every journey."""
@@ -433,8 +432,8 @@ class TestRetiringAWorkflowKillsItTheSameWay(_KillCase):
 
 		wakeups.drive_journey(self.journey.name)
 
-		self.assertEqual(self._state(self.journey.name).status, "Parked", "an archived journey was driven")
 		self.assertEqual(fixtures.logs(self.journey.name), [], "an archived workflow executed a node")
+		self.assertEqual(self._state(self.journey.name).status, interpreter.STOPPED, "an archived journey was left parked")
 
 	def test_archiving_a_suspended_workflow_is_a_no_op(self):
 		"""The journeys are already dead, so the second retirement must find nothing rather than transition

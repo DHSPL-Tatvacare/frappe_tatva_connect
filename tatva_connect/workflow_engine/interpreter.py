@@ -933,6 +933,8 @@ def stop_for_workflow(workflow_name, reason):
 	closes the rest.
 	"""
 	as_system()
+	# Each locked re-check reads what the drain committed; a stale snapshot raises 1020 and ends the job with journeys still live.
+	utils.read_committed()
 	from tatva_connect.workflow_engine import thresholds
 
 	stopped = 0
