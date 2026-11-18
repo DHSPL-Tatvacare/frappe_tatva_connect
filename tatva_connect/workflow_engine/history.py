@@ -60,6 +60,8 @@ SIGNAL_DT = "CRM Workflow Signal"
 
 MAX_JOURNEYS = 100
 MAX_STEPS = 500
+# A page filtered after it is read loads every row before it; past this depth the reader narrows the filter instead.
+MAX_FILTERED_OFFSET = 2000
 
 _JOURNEY_FIELDS = [
 	"name", "workflow", "workflow_version", "status", "current_node", "stop_reason",
@@ -163,7 +165,7 @@ def stuck_journeys(limit=25, start=0, workflow=None):
 	"""
 	if not frappe.has_permission(JOURNEY_DT, "read"):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	size, offset = _bounded(limit, MAX_JOURNEYS), _offset(start)
+	size, offset = _bounded(limit, MAX_JOURNEYS), _offset(start, MAX_FILTERED_OFFSET)
 	base = {"workflow": workflow} if workflow else {}
 	window = size + offset + 1
 	rows = _journey_page({**base, "status": "Failed"}, window) + _journey_page(
@@ -200,7 +202,7 @@ def runs_for_workflow(workflow, limit=25, start=0, status=None):
 	"""
 	if not frappe.has_permission("CRM Workflow", "read", workflow):
 		frappe.throw(_("Not permitted"), frappe.PermissionError)
-	size, offset = _bounded(limit, MAX_JOURNEYS), _offset(start)
+	size, offset = _bounded(limit, MAX_JOURNEYS), _offset(start, MAX_FILTERED_OFFSET)
 	filters = {"workflow": workflow}
 	if status:
 		filters["status"] = status
@@ -462,8 +464,9 @@ def _bounded(value, ceiling):
 	return max(1, min(size or ceiling, ceiling))
 
 
-def _offset(value):
-	try:
-		return max(0, int(value))
-	except (TypeError, ValueError):
-		return 0
+def _offset(value, cap=None):
+	"""The page start as a non-negative int; past `cap`, refused rather than read."""
+	offset = max(0, frappe.utils.cint(value))
+	if cap is not None and offset > cap:
+		frappe.throw(_("That page is too far back to load. Filter the runs by status instead."), title=_("Too far back"))
+	return offset

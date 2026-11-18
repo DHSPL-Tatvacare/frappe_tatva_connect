@@ -1,6 +1,8 @@
 # Copyright (c) 2026, TatvaCare and contributors
 # For license information, please see license.txt
 """Lead routing (DA54, DA57): untouched-lead limits, waiting leads woken by events, and untouched leads reassigned."""
+import time
+
 import frappe
 from frappe import _
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
@@ -8,7 +10,7 @@ from frappe.utils.data import evaluate_filters
 
 from tatva_connect import automation
 from tatva_connect.notifications import batch
-from tatva_connect.utils import read_committed
+from tatva_connect.utils import book_drain, hold_drain, read_committed, release_drain
 from tatva_connect.workflow_engine import ENGINE_SWITCH, as_system
 
 LEAD, TASK, CALL_LOG = "CRM Lead", "CRM Task", "CRM Call Log"
@@ -23,31 +25,57 @@ _DRIVE = "tatva_connect.lead.routing.drive_parked"
 _REASSIGN = "tatva_connect.lead.routing.reassign_if_untouched"
 
 
-def wake_pool(pool):
-	"""Book one pass over the pool's waiting leads now, after commit; a booking already due keeps it, so a burst of wakes makes one job."""
+def wake_pool(pool, at=None):
+	"""Book one pass over the pool's waiting leads (now, after commit); a booking already due keeps it, so a burst of wakes makes one job."""
 	from tatva_connect.workflow_engine import interpreter, wakeups
 
 	if frappe.db.exists(interpreter.JOURNEY_DT, _waiting(pool)):
-		wakeups.schedule_on_lane(now_datetime(), _DRIVE, {"pool": pool}, f"pool:{pool}", only_if_earlier=True)
+		wakeups.schedule_on_lane(at or now_datetime(), _DRIVE, {"pool": pool}, f"pool:{pool}", only_if_earlier=True)
 
 
 def drive_parked(pool):
-	"""The pass: drive each journey waiting on the pool in the pool's order (oldest first unless it says newest); each re-enters Distribute and draws again, or waits again."""
+	"""One paced pass over the pool's waiting leads, in the pool's order: each re-enters Distribute and draws again, or waits again.
+
+	Sized like a workflow drain pass, from the site pace: at most a batch of leads and a slice of time, one pass per pool
+	at a time. Leads left over book the next pass one interval out, so a shift opening on thousands of waiting leads
+	hands them out in steady passes instead of one job that outlives its timeout.
+	"""
 	as_system()
 	read_committed()
-	from tatva_connect.workflow_engine import interpreter, wakeups
+	from tatva_connect.access.doctype.tatva_platform_settings import tatva_platform_settings as pace
+	from tatva_connect.workflow_engine import drain, interpreter, wakeups
 
 	if not automation.is_enabled(ENGINE_SWITCH):
 		return
-	newest = frappe.db.get_value("Assignment Rule", pool, "waiting_order") == NEWEST_FIRST
-	for name in frappe.get_all(interpreter.JOURNEY_DT, filters=_waiting(pool), order_by=f"creation {'desc' if newest else 'asc'}", pluck="name"):
-		# Each claim reads its own snapshot, as `wakeups.wake_due` does.
+	size, interval = pace.site_pace()
+	later = add_to_date(now_datetime(), seconds=interval)
+	key, lease = f"pool-drive:{pool}", drain.lease_for(interval)
+	token = book_drain(key, lease)
+	if not token:
+		wake_pool(pool, at=later)  # another pass holds this pool; look again once it is done
 		frappe.db.commit()
-		wakeups.drive_journey(name, skip_locked=True)
-		frappe.db.commit()
-		# A lead that waits again means nobody has room; the leads behind it would only wait again too.
-		if frappe.db.exists(interpreter.JOURNEY_DT, {"name": name, **_waiting(pool)}):
-			break
+		return
+	until, full = time.monotonic() + interval, False
+	try:
+		newest = frappe.db.get_value("Assignment Rule", pool, "waiting_order") == NEWEST_FIRST
+		order = f"creation {'desc' if newest else 'asc'}"
+		for name in frappe.get_all(interpreter.JOURNEY_DT, filters=_waiting(pool), order_by=order, limit=size, pluck="name"):
+			if time.monotonic() >= until:
+				break
+			hold_drain(key, lease, token)
+			# Each claim reads its own snapshot, as `wakeups.wake_due` does.
+			frappe.db.commit()
+			wakeups.drive_journey(name, skip_locked=True)
+			frappe.db.commit()
+			# A lead that waits again means nobody has room; the leads behind it would only wait again too.
+			if frappe.db.exists(interpreter.JOURNEY_DT, {"name": name, **_waiting(pool)}):
+				full = True
+				break
+	finally:
+		release_drain(key, token)
+	if not full:
+		wake_pool(pool, at=later)  # leads left past this batch or slice; `wake_pool` books nothing once none wait
+	frappe.db.commit()
 
 
 def wake_pools_for(user):
@@ -240,11 +268,14 @@ def _reassign(journey):
 
 
 def reassign_due():
-	"""Run every past-due reassign check, oldest first, each committing on its own so one failure never stops the rest."""
+	"""Run past-due reassign checks, oldest first, each committing on its own so one failure never stops the rest; stops at the sweep's slice so the steps after it still run."""
 	from tatva_connect.utils import due_now
 	from tatva_connect.workflow_engine import interpreter, thresholds
 
+	until = time.monotonic() + thresholds.DRAIN_INTERVAL_SECONDS
 	for journey in due_now(interpreter.JOURNEY_DT, "reassign_at", order_by="reassign_at asc", limit=thresholds.SWEEP_PAGE, pluck="name"):
+		if time.monotonic() >= until:
+			return  # the next sweep takes the rest, oldest first
 		frappe.db.commit()
 		try:
 			reassign_if_untouched(journey)
