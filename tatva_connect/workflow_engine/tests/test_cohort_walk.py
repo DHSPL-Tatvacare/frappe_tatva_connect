@@ -281,3 +281,43 @@ class TestTheOccurrenceIsClaimed(_WalkCase):
 		self.assertFalse(self._row().cohort_abort, "a stop with no walk to stop was recorded against the next occurrence")
 		self._walk_to_the_end(limit=3)
 		self._assert_each_lead_once()
+
+
+class TestTheSearchIsBounded(_WalkCase):
+	"""Prod 2026-11-17: a condition matching one lead searched a whole grain in Python past the job timeout and froze the workflow queue."""
+
+	def _lead_pages(self):
+		"""Every CRM Lead page the search reads, as the rows it got back."""
+		pages, real = [], frappe.get_all
+
+		def watching(doctype, *args, **kwargs):
+			rows = real(doctype, *args, **kwargs)
+			# The selector's keyset page, not any other CRM Lead read a journey start may make.
+			if doctype == "CRM Lead" and kwargs.get("order_by") == "name asc" and kwargs.get("limit") == cohort._PAGE:
+				pages.append(rows)
+			return rows
+
+		return pages, patch.object(frappe, "get_all", watching)
+
+	def test_the_database_returns_only_the_leads_the_condition_can_match(self):
+		"""The decoys share the grain, so a search that reads them is judging the grain in Python again."""
+		pages, watching = self._lead_pages()
+		with watching:
+			self._pass(limit=_LEADS)
+		read = {row.name for page in pages for row in page}
+		self.assertEqual(read, set(self.leads))
+		self._assert_each_lead_once()
+
+	def test_a_search_out_of_time_reads_nothing_and_keeps_the_walk_due(self):
+		"""Out of time before the first page: no lead read, the claim kept, the clock not moved."""
+		due = self._row().trigger_next_run_at
+		pages, watching = self._lead_pages()
+		with watching:
+			taken = cohort._walk(self.workflow_name, limit=3, until=time.monotonic(), renew=lambda: None)
+		self.assertEqual(taken, 0)
+		self.assertEqual(pages, [])
+		row = self._row()
+		self.assertEqual(row.cohort_state, cohort.DRAINING)
+		self.assertEqual(row.trigger_next_run_at, due)
+		self._walk_to_the_end(limit=3)
+		self._assert_each_lead_once()

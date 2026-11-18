@@ -128,16 +128,18 @@ class TestTheSelectorAnswersOffTheRow(FrappeTestCase):
 		}
 
 	def test_every_predicate_shape_selects_exactly_what_a_hydrated_lead_would(self):
-		"""THE LOCK. Same members, same order, same `scanned_to` — a cohort that admits one different lead
-		is a worse defect than the cost this change removed."""
+		"""THE LOCK. Same members, same order — a cohort that admits one different lead is a worse defect
+		than the cost this change removed. `scanned_to` must match when the batch filled; a grain that ran
+		out may stop on an earlier row, because SQL narrowing never reads the rows it ruled out."""
 		for limit in (2, 50):
 			for label, predicate in self._shapes().items():
 				config = {**self.config, "predicate": predicate}
 				with self.subTest(shape=label, limit=limit):
-					self.assertEqual(
-						cohort.matching_leads(_SUBJECT, config, after=self.after, limit=limit),
-						_hydrating_walk(_SUBJECT, config, after=self.after, limit=limit),
-					)
+					got = cohort.matching_leads(_SUBJECT, config, after=self.after, limit=limit)
+					truth = _hydrating_walk(_SUBJECT, config, after=self.after, limit=limit)
+					self.assertEqual(got[0], truth[0])
+					if len(truth[0]) == limit:
+						self.assertEqual(got[1], truth[1])
 
 	def test_the_count_the_preview_shows_is_the_cohort_the_drain_walks(self):
 		"""`_count_matching` PAGES the one selector, so a cohort that spans chunks must be counted once each.
