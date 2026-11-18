@@ -40,6 +40,10 @@ class TestInlineEligibility(FrappeTestCase):
 	def test_a_wait_free_graph_that_locks_nothing_stays_inline(self):
 		self.assertFalse(interpreter.must_be_durable(_graph("Trigger", "Update Field", "Create Task", "Terminal")))
 
+	def test_a_graph_that_calls_an_api_never_runs_inside_the_save(self):
+		"""A Call API waits up to its read timeout; inline, the rep's save would wait with it, holding its row locks."""
+		self.assertTrue(interpreter.must_be_durable(_graph("Trigger", "Call API", "Terminal")))
+
 	def test_a_parking_graph_is_durable_as_it_always_was(self):
 		self.assertTrue(interpreter.must_be_durable(_graph("Trigger", "Wait", "Terminal")))
 

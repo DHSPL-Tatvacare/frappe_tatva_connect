@@ -271,8 +271,7 @@ class TestOnePassAtATime(_DrainCase):
 			drain.run()
 
 		self.assertTrue(held.called, "the pass never renewed its lease, so a long pass would lose the pile")
-		self.assertEqual(held.call_args.args,
-		                 (drain.DRAIN_KEY, thresholds.DRAIN_INTERVAL_SECONDS * thresholds.DRAIN_LEASE_MULTIPLE))
+		self.assertEqual(held.call_args.args[:2], (drain.DRAIN_KEY, drain.lease_for(thresholds.DRAIN_INTERVAL_SECONDS)))
 
 	def test_a_kicked_pass_is_deduplicated_on_the_lane(self):
 		with patch("frappe.enqueue") as enqueue:

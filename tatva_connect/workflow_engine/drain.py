@@ -34,6 +34,11 @@ def pull_forward(when):
 	wakeups.schedule_on_lane(when, _PASS, {}, DRAIN_KEY, only_if_earlier=True)
 
 
+def lease_for(interval):
+	"""How long a pass holds the pile: twice its slice, never less than its slowest single step."""
+	return max(interval * thresholds.DRAIN_LEASE_MULTIPLE, thresholds.DRAIN_LEASE_FLOOR_SECONDS)
+
+
 def has_work():
 	"""True when a due journey, a due cohort or a signal a parked journey can take is waiting — the backstop's one question."""
 	from tatva_connect.workflow_engine import cohort, signals
@@ -56,7 +61,7 @@ def run():
 		return 0  # a disarmed engine moves nothing; the backstop queues a pass once it is armed
 	size, interval = pace.site_pace()
 	started = frappe.utils.now_datetime()
-	lease = interval * thresholds.DRAIN_LEASE_MULTIPLE
+	lease = lease_for(interval)
 	token = book_drain(DRAIN_KEY, lease)
 	if not token:
 		pull_forward(frappe.utils.add_to_date(started, seconds=interval))

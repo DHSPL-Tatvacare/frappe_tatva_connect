@@ -72,8 +72,12 @@ class _ParkSignal(Exception):
 # -- actions -----------------------------------------------------------------
 
 
-# A workflow must not hang on an endpoint that never answers; a timeout is the `failed` output. 120s is safe because a journey runs on the `workflow` queue, whose job timeout is 1500s, and never inside a user's save — a reasoning model on a long prompt simply outlives 30s and read as a broken pipeline.
+# A workflow must not hang on an endpoint that never answers; a timeout is the `failed` output. 120s is safe because a journey runs on the `workflow` queue, whose job timeout is 1500s, and never inside a user's save (`calls_out`) — a reasoning model on a long prompt simply outlives 30s and read as a broken pipeline.
 _API_TIMEOUT_SECONDS = 120
+# A host that does not accept the connection in this long is down, so the step fails fast instead of holding the drain.
+_API_CONNECT_SECONDS = 10
+# The builder's Test call runs inside a web request, so it must answer before the 120 s gunicorn timeout kills the worker.
+TEST_CALL_TIMEOUT_SECONDS = 90
 # The service name the Integration Request carries — read back by `workflow_engine.context._payload_sent`.
 CALL_API_SERVICE = "Workflow Call API"
 _LOG_LIMIT = 10000  # an Integration Request records the shape of an answer, never an unbounded body
@@ -907,7 +911,7 @@ def _action_call_api(action, lead, context, axes, trigger_doc):
 	return f"{response['status']} {'ok' if response['ok'] else 'failed'}"
 
 
-def _call_endpoint(endpoint, payload_doc, body=None):
+def _call_endpoint(endpoint, payload_doc, body=None, read_timeout=_API_TIMEOUT_SECONDS):
 	"""Issue the request the curated Webhook describes, and shape the answer into one context.
 
 	Frappe's own plumbing, not our own: `get_request_session()` is the platform's HTTP session (pooled,
@@ -942,9 +946,10 @@ def _call_endpoint(endpoint, payload_doc, body=None):
 	# `frappe.as_json` like Frappe's own enqueue_webhook: `as_dict()` returns datetimes and `json=` raises.
 	headers.setdefault("Content-Type", "application/json")
 	try:
-		reply = get_request_session().request(
+		# No retries: Frappe's session retries five times, so one step could outlast the drain's lease and the Test call its web request.
+		reply = get_request_session(max_retries=0).request(
 			(hook.request_method or "POST").upper(), url,
-			data=frappe.as_json(payload), headers=headers, timeout=_API_TIMEOUT_SECONDS,
+			data=frappe.as_json(payload), headers=headers, timeout=(_API_CONNECT_SECONDS, read_timeout),
 		)
 	except Exception as transport:
 		result = {"status": 0, "ok": False, "body": None, "error": str(transport)}
@@ -1422,7 +1427,7 @@ VERBS = {
 		],
 	},
 	"Call API": {
-		"lane": "effect", "handler": _action_call_api, "target": TARGET_NONE,
+		"lane": "effect", "handler": _action_call_api, "target": TARGET_NONE, "calls_out": True,
 		"label": "Call API",
 		"category": "data",
 		"description": "Calls a configured API endpoint and saves parts of the reply for later nodes.",
@@ -1699,6 +1704,11 @@ def needs_own_transaction(verb):
 	someone else's save. Declared on the VERB, never read off a node's params: the shape of a run is chosen
 	before any node executes, and a verb that CAN lock is one the front door must plan for."""
 	return bool((VERBS.get(verb) or {}).get("own_transaction"))
+
+
+def calls_out(verb):
+	"""True for a verb that waits on another service; it never runs inside a user's save, where the save would wait with it."""
+	return bool((VERBS.get(verb) or {}).get("calls_out"))
 
 
 def handler_of(verb):

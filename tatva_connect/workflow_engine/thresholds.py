@@ -28,6 +28,8 @@ DRAIN_INTERVAL_SECONDS = 60
 
 # How long the pile stays held once a pass stops speaking for it. DERIVED, not picked: twice a pass's own slice, so a live pass always renews in time and a dead one frees the pile within two.
 DRAIN_LEASE_MULTIPLE = 2
+# The lease never runs shorter than the slowest single step a pass can take, a Call API waiting out its read timeout; else a second pass takes the pile mid-step.
+DRAIN_LEASE_FLOOR_SECONDS = 300
 
 # Journeys ended per committed chunk when a workflow is suspended or deleted. Larger than DRAIN_CHUNK
 # because ending a journey is one write, not a graph walk, and the set shrinks with every pass.

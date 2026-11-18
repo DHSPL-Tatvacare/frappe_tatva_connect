@@ -233,6 +233,13 @@ class TestTheWorkflowDrainFitsInsideItsLane(FrappeTestCase):
 	def test_the_lease_frees_a_dead_pass_long_before_the_lane_would(self):
 		"""A dead pass must hand the pile back in minutes, not in the time a job is allowed to run."""
 		self.assertLess(thresholds.DRAIN_INTERVAL_SECONDS * thresholds.DRAIN_LEASE_MULTIPLE, thresholds.WAKE_JOB_TIMEOUT)
+		self.assertLess(thresholds.DRAIN_LEASE_FLOOR_SECONDS, thresholds.WAKE_JOB_TIMEOUT)
+
+	def test_the_lease_outlasts_the_slowest_single_step(self):
+		"""A Call API may wait out its connect and read timeouts between two renewals; a lease shorter than that hands the pile to a second pass mid-step."""
+		from tatva_connect.automation import actions
+
+		self.assertGreater(thresholds.DRAIN_LEASE_FLOOR_SECONDS, actions._API_CONNECT_SECONDS + actions._API_TIMEOUT_SECONDS)
 
 
 class TestTheLaneIsADeployContractNotOneMachinesComposeFile(FrappeTestCase):

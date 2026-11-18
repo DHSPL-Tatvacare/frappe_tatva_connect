@@ -205,7 +205,7 @@ def test_call(endpoint, request_body=None, lead=None):
 	# `{}`, never None: `context_for` walks `changed.items()` unguarded, so `None` raised AttributeError and
 	# every Test call press 500'd. There is no change set at author time — nothing is mid-save.
 	body = actions.build_request_body(request_body, context_for(doc, changed={})) if request_body else None
-	response = actions._call_endpoint(endpoint, doc, body)
+	response = actions._call_endpoint(endpoint, doc, body, read_timeout=actions.TEST_CALL_TIMEOUT_SECONDS)
 	return {"armed": True, "lead": subject, "sent": _payload_sent(subject, body), **response}
 
 

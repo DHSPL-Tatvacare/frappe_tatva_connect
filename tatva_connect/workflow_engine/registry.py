@@ -289,11 +289,11 @@ def declaration(node_type):
 
 
 def runs_inline(node_type):
-	"""True when a node of this type can finish inside the triggering save: it neither parks nor needs its own transaction."""
+	"""True when a node of this type can finish inside the triggering save: it neither parks, needs its own transaction, nor waits on another service."""
 	from tatva_connect.automation import actions
 
 	return not ((NODE_TYPES.get(node_type) or {}).get("parks") or actions.parking_of(node_type)
-	            or actions.needs_own_transaction(node_type))
+	            or actions.needs_own_transaction(node_type) or actions.calls_out(node_type))
 
 
 def outcomes_for(node_type):
