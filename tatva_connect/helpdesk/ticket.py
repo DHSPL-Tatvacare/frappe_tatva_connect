@@ -44,9 +44,12 @@ class TatvaHDTicket(HDTicket):
 		finally:
 			self.flags[CUSTOMER_REPLY] = False
 
-	def create_communication_via_contact(self, *args, **kwargs):
+	# An override drops the parent's whitelist, and run_doc_method dispatches by these exact parameter names.
+	@frappe.whitelist()
+	def create_communication_via_contact(self, message: str, attachments: list[dict] | None = None,
+	                                     new_ticket: bool = False):
 		with self.replying_customer():
-			return super().create_communication_via_contact(*args, **kwargs)
+			return super().create_communication_via_contact(message, attachments, new_ticket)
 
 	def on_communication_update(self, c):
 		# Stock re-saves the ticket with the caller's permissions, which a gated lane never holds.
