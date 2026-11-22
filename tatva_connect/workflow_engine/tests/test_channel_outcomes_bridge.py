@@ -80,7 +80,7 @@ class TestOutcomesAreDerivedFromTheAdapterDeclaration(FrappeTestCase):
 		poorer = contract.declare(
 			channel="whatsapp", provider="WATI", account_doctype="WhatsApp Account",
 			outcomes={"sent", "failed"}, capabilities={"templates"},
-			number_format=contract.E164_PLAIN,
+			number_format=contract.E164_PLAIN, events=(),
 		)
 		with patch.object(wati, "DECLARATION", poorer):
 			offered = actions.outcomes_of(_SEND_VERB)

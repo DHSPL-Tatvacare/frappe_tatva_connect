@@ -65,6 +65,7 @@ def _declaration(provider, number_format):
 		outcomes={"sent"},
 		capabilities={"templates"},
 		number_format=number_format,
+		events=(),
 	)
 
 
