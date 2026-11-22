@@ -5,6 +5,7 @@ import frappe
 from frappe import _
 from frappe_whatsapp.frappe_whatsapp.doctype.whatsapp_account.whatsapp_account import WhatsAppAccount
 
+from tatva_connect.channels import switches
 from tatva_connect.webhooks import ingress
 
 
@@ -27,6 +28,8 @@ class ChannelWhatsAppAccount(WhatsAppAccount):
 			assert_enabled()
 		ingress.assert_ingress_config(self)
 		warn_if_multi_number_undeclared(self)
+		# Saving lists every event the adapter declares, keeping existing ticks; a first save on a new deploy fills the table.
+		switches.sync(self)
 
 	def on_update(self):
 		ingress.sync_token_digests(self)

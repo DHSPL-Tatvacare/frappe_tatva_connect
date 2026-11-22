@@ -32,8 +32,9 @@ from frappe.utils import get_datetime
 from tatva_connect.channels.event import parse_timestamp
 from tatva_connect.tests.authz.grains import GRAINS, assert_masters_exist
 from tatva_connect.tests.telephony.fixtures.config import switched_on
+from tatva_connect.webhooks import spine
+from tatva_connect.whatsapp import ingest, transport
 from tatva_connect.whatsapp import media as media_module
-from tatva_connect.whatsapp import transport
 from tatva_connect.whatsapp import wati as adapter
 from tatva_connect.whatsapp.channel import SWITCH_MESSAGING
 
@@ -83,6 +84,8 @@ def _account(name, channel, url="https://live-mt-server.wati.io/000000"):
 			"doctype": "WhatsApp Account", "account_name": name, "status": "Active",
 			"url": url, "token": "charac-test-token",
 			"custom_provider": "WATI", "custom_wati_channel_number": channel,
+			# Every declared event ticked, so a delivery reaches the adapter exactly as it did before the switches existed.
+			"custom_channel_events": [{"event": name, "enabled": 1} for name in adapter.EVENTS],
 		}).insert(ignore_permissions=True).name
 
 
@@ -152,14 +155,14 @@ class TestWATIAdapterCharacterisation(FrappeTestCase):
 			"WhatsApp Message", filters=filters, fields=["*"], order_by="creation asc"
 		)
 
-	def _our_sent_row(self, local_message_id, status=None, lead=None):
+	def _our_sent_row(self, local_message_id, status=None, lead=None, **fields):
 		"""A row this CRM sent: `message_id` holds the WATI localMessageId — the anchor every
 		status event matches on."""
 		doc = frappe.get_doc({
 			"doctype": "WhatsApp Message", "type": "Outgoing", "to": _WA_ID,
 			"message": "our own send", "content_type": "text", "message_type": "Manual",
 			"message_id": local_message_id, "status": status, "whatsapp_account": self.account,
-			"reference_doctype": "CRM Lead", "reference_name": lead or self.lead,
+			"reference_doctype": "CRM Lead", "reference_name": lead or self.lead, **fields,
 		})
 		doc.flags.tatva_ingested = True  # never re-send a fixture row through the provider
 		return doc.insert(ignore_permissions=True)  # authz-ok: tier-c — test fixture, no user input
@@ -546,18 +549,91 @@ class TestWATIAdapterCharacterisation(FrappeTestCase):
 				adapter.handle(_payload(case), None, self.account)
 				self.assertEqual(self._rows(reference_name=self.lead), [])
 
-	def test_status_by_event_map_is_exactly_five_entries(self):
+	def test_status_by_event_map_is_exactly_seven_entries(self):
 		self.assertEqual(
 			adapter.STATUS_BY_EVENT,
 			{
 				"templateMessageSent_v2": "sent",
+				"sessionMessageSent_v2": "sent",
 				"sentMessageDELIVERED_v2": "delivered",
 				"sentMessageREAD_v2": "read",
 				"sentMessageREPLIED_v2": "replied",  # CHANGED 2026-07-19 (defect 1): was "read"
 				"templateMessageFailed": "failed",
+				"sessionMessageFailed": "failed",  # ADDED 2026-11-20: a failed session send, mapped by eventType rather than the status-string fallback
 			},
 		)
 		self.assertEqual(adapter.OUTBOUND_SENT_EVENTS, {"sessionMessageSent_v2", "templateMessageSent_v2"})
+
+	# ============================================================================= event switches, template taps, forward-only status (2026-11-20) =============================================================================
+	def _stored(self, payload):
+		"""A delivery the door stored on this account, worked by the real drain step."""
+		name = frappe.get_doc({
+			"doctype": "Integration Request", "integration_request_service": "whatsapp", "request_description": "whatsapp",
+			"status": "Queued", "data": frappe.as_json(payload), "output": "",
+			"reference_doctype": "WhatsApp Account", "reference_docname": self.account,
+		}).insert(ignore_permissions=True).name  # authz-ok: tier-c — test fixture, no user input
+		frappe.db.commit()
+		self.addCleanup(frappe.delete_doc, "Integration Request", name, force=True, ignore_permissions=True)
+		return name
+
+	def _tick(self, *events):
+		doc = frappe.get_doc("WhatsApp Account", self.account)
+		for row in doc.custom_channel_events:
+			row.enabled = 1 if row.event in events else 0
+		doc.save(ignore_permissions=True)
+		frappe.db.commit()
+
+	def _tick_only(self, *events):
+		"""Tick only `events` for this test; every declared event is ticked again afterwards."""
+		self._tick(*events)
+		self.addCleanup(self._tick, *adapter.EVENTS)
+
+	def test_an_unticked_event_is_declined_and_lands_once_ticked(self):
+		row = self._our_sent_row("switch-corr-1", status="sent")
+		frappe.db.commit()
+		self._tick_only("message")
+		name = self._stored({"eventType": "sentMessageDELIVERED_v2", "localMessageId": "switch-corr-1", "statusString": "Delivered"})
+		spine._work(name)
+		status, output = frappe.db.get_value("Integration Request", name, ["status", "output"])
+		self.assertEqual(status, "Cancelled")
+		self.assertIn("switched off on this account", output)
+		self.assertEqual(frappe.db.get_value("WhatsApp Message", row.name, "status"), "sent")
+		self._tick_only("message", "sentMessageDELIVERED_v2")
+		spine.replay(name)
+		self.assertEqual(frappe.db.get_value("WhatsApp Message", row.name, "status"), "delivered")
+
+	def test_a_legacy_event_is_not_supported_even_for_a_message_we_hold(self):
+		"""The old fallback admitted a non-_v2 status by a held provider id; now only declared events pass."""
+		row = self._our_sent_row("switch-corr-2", status="sent", custom_provider_message_id="switch-provider-2")
+		frappe.db.commit()
+		name = self._stored({"eventType": "sentMessageREAD", "id": "switch-provider-2", "statusString": "Read"})
+		spine._work(name)
+		status, output = frappe.db.get_value("Integration Request", name, ["status", "output"])
+		self.assertEqual(status, "Cancelled")
+		self.assertIn("eventType sentMessageREAD is not supported", output)
+		self.assertEqual(frappe.db.get_value("WhatsApp Message", row.name, "status"), "sent")
+
+	def test_a_template_quick_reply_tap_is_a_click_on_the_message_it_answers(self):
+		"""Live shape (2026-11-20): a template button tap is `type: button` with `buttonReply`, never `interactiveButtonReply`."""
+		row = self._our_sent_row("switch-corr-3", status="read", custom_outbound_wamid="wamid.switch-offered-3")
+		frappe.db.commit()
+		tap = {
+			"eventType": "message", "type": "button", "owner": False, "waId": _WA_ID, "text": "Call me",
+			"id": "switch-tap-3", "whatsappMessageId": "wamid.switch-tap-3", "replyContextId": "wamid.switch-offered-3",
+			"interactiveButtonReply": None,
+			"buttonReply": {"text": "Call me", "payload": "{\"ButtonIndex\":1,\"QuickReplyIndex\":0}"},
+		}
+		event = adapter.normalize(tap, account=self.account)
+		self.assertEqual((event.outcome, event.button_id, event.button_title), ("clicked", "Call me", "Call me"))
+		self.assertEqual(ingest.rows_for_reply_context(event), [row.name])
+
+	def test_a_late_lower_status_never_overwrites_a_higher_one(self):
+		"""Live order (2026-11-20): READ arrived a second before DELIVERED and the row ended on `delivered`."""
+		row = self._our_sent_row("switch-corr-4", status="sent")
+		frappe.db.commit()
+		for event_type, text in (("sentMessageREAD_v2", "Read"), ("sentMessageDELIVERED_v2", "Delivered")):
+			adapter.handle({"eventType": event_type, "localMessageId": "switch-corr-4", "statusString": text}, None, self.account)
+		self.assertEqual(frappe.db.get_value("WhatsApp Message", row.name, "status"), "read")
 
 	# ============================================================================= account_for_payload(payload) — the replay hook =============================================================================
 	def test_account_for_payload_resolves_from_a_local_message_id(self):

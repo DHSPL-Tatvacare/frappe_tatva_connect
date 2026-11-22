@@ -31,6 +31,24 @@ from tatva_connect.channels import contract
 from tatva_connect.channels import event as channel_event
 from tatva_connect.whatsapp import ingest, media, recovery, routing, transport
 
+# WATI eventType -> the canonical outcome. Driven by eventType so a missing `statusString` still maps.
+STATUS_BY_EVENT = {
+	"templateMessageSent_v2": "sent",
+	"sessionMessageSent_v2": "sent",
+	"sentMessageDELIVERED_v2": "delivered",
+	"sentMessageREAD_v2": "read",
+	# A reply is not a read. Mapping it to "read" painted a patient answering the message with the same blue double-tick as one who merely opened it, and the reply — the only outcome anybody acts on — was indistinguishable from silence.
+	"sentMessageREPLIED_v2": "replied",
+	"templateMessageFailed": "failed",
+	"sessionMessageFailed": "failed",
+}
+
+# Outbound "Sent" events for messages that originated OUTSIDE Frappe — an agent or bot typed them in the WATI portal. WATI emits both a v1 and a v2 of every event; only the v2 carries localMessageId, so we ingest ONLY the v2 (taking both would double-insert). templateMessageSent_v2 doubles as the "sent" status for OUR OWN template sends — the ingest decides per message which case applies.
+OUTBOUND_SENT_EVENTS = {"sessionMessageSent_v2", "templateMessageSent_v2"}
+
+# Every eventType this adapter reads, derived from the maps above so the switch list cannot drift from the parser; legacy (non-_v2) names are deliberately absent.
+EVENTS = ("message", *dict.fromkeys([*sorted(OUTBOUND_SENT_EVENTS), *STATUS_BY_EVENT]))
+
 DECLARATION = contract.declare(
 	channel="whatsapp",
 	provider="WATI",
@@ -43,21 +61,9 @@ DECLARATION = contract.declare(
 	},
 	# Digits with the country code and NO `+`: every send puts the number straight into a URL (`?whatsappNumber=`, `/sendSessionMessage/{number}`), where a `+` decodes as a space. The country code is required because WATI resolves the dialling plan itself — handed a bare 10-digit number it reads the leading digits as a country code and delivers the patient's message to a different subscriber.
 	number_format=contract.E164_PLAIN,
+	events=EVENTS,
 )
 
-# WATI eventType -> the canonical outcome. Driven by eventType so a missing `statusString` still maps.
-STATUS_BY_EVENT = {
-	"templateMessageSent_v2": "sent",
-	"sessionMessageSent_v2": "sent",
-	"sentMessageDELIVERED_v2": "delivered",
-	"sentMessageREAD_v2": "read",
-	# A reply is not a read. Mapping it to "read" painted a patient answering the message with the same blue double-tick as one who merely opened it, and the reply — the only outcome anybody acts on — was indistinguishable from silence.
-	"sentMessageREPLIED_v2": "replied",
-	"templateMessageFailed": "failed",
-}
-
-# Outbound "Sent" events for messages that originated OUTSIDE Frappe — an agent or bot typed them in the WATI portal. WATI emits both a v1 and a v2 of every event; only the v2 carries localMessageId, so we ingest ONLY the v2 (taking both would double-insert). templateMessageSent_v2 doubles as the "sent" status for OUR OWN template sends — the ingest decides per message which case applies.
-OUTBOUND_SENT_EVENTS = {"sessionMessageSent_v2", "templateMessageSent_v2"}
 
 # WATI's history (getMessages) reports the live status as a string, not an eventType.
 _OUTCOME_BY_STATUS_STRING = {
@@ -73,6 +79,17 @@ def _falsy(v):
 
 def _outcome_from_status_string(status_string):
 	return _OUTCOME_BY_STATUS_STRING.get((status_string or "").upper())
+
+
+def _template_button(reply):
+	"""A template quick-reply tap as {id, title}: WATI sends no id for one, so the text the patient tapped is the id."""
+	text = ((reply or {}).get("text") or "").strip()
+	return {"id": text, "title": text} if text else {}
+
+
+def event_type(payload, event=None):
+	"""The eventType the spine's per-account switch is keyed on."""
+	return (payload or {}).get("eventType")
 
 
 def _leads_for(digits: str, account=None):
@@ -177,7 +194,7 @@ def normalize(payload, account=None):
 	}
 
 	if ev == "message" and _falsy(payload.get("owner")):
-		button = payload.get("interactiveButtonReply") or {}
+		button = payload.get("interactiveButtonReply") or _template_button(payload.get("buttonReply"))
 		media_type = payload.get("type") or "text"
 		return channel_event.build(
 			kind="inbound",

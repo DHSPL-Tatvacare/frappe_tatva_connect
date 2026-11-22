@@ -31,6 +31,9 @@ _EPOCH_MIN_DIGITS = 9
 # added when the voice channel arrived, the only new vocabulary that chunk allowed. `failed` is shared.
 OUTCOMES = ("sent", "delivered", "read", "replied", "clicked", "failed", "answered", "no_answer", "completed")
 
+# The order a message's delivery status only ever moves forward through; a late, lower one is never written over a higher one.
+PROGRESS = ("sent", "delivered", "read", "replied")
+
 # What the event IS, which decides which persistence path it takes.
 #   status        — the provider reporting on a message already on the wire.
 #   inbound       — the customer sent us something.

@@ -19,7 +19,7 @@ import frappe
 from frappe import _
 
 from tatva_connect.channels import failure, resolve
-from tatva_connect.channels.event import parse_timestamp
+from tatva_connect.channels.event import PROGRESS, parse_timestamp
 from tatva_connect.whatsapp import channel, media_retry, routing
 from tatva_connect.whatsapp import media as media_module
 
@@ -494,6 +494,14 @@ def rows_for_reply_context(event):
 	return frappe.get_all("WhatsApp Message", filters=filters, pluck="name")
 
 
+def _moves_forward(row, outcome) -> bool:
+	"""Whether this outcome may be written over the row's stored status: `failed` always, else only a later step of `PROGRESS`."""
+	if outcome not in PROGRESS:
+		return True
+	current = frappe.db.get_value("WhatsApp Message", row, "status")
+	return current not in PROGRESS or PROGRESS.index(outcome) > PROGRESS.index(current)
+
+
 def _update_status(event) -> None:
 	if not event.outcome:
 		return
@@ -516,13 +524,14 @@ def _update_status(event) -> None:
 		if text:
 			values["custom_failed_reason"] = text
 	for row in rows:
-		row_values = dict(values)
+		row_values = dict(values) if _moves_forward(row, event.outcome) else {}
 		# THE TAP-JOIN KEY, which the send cannot know: a template send's response carries no wamid, and an
 		# inbound button tap points back at exactly that (`rows_for_reply_context`). Written only into a row
 		# that holds none, so a send that already captured one is never overwritten by a later event.
 		if event.wamid and not frappe.db.get_value("WhatsApp Message", row, "custom_outbound_wamid"):
 			row_values["custom_outbound_wamid"] = event.wamid
-		frappe.db.set_value("WhatsApp Message", row, row_values, update_modified=False)
+		if row_values:
+			frappe.db.set_value("WhatsApp Message", row, row_values, update_modified=False)
 	frappe.db.commit()
 	# After the commit: the signal enqueues a resume that re-reads this row, so it must find it written.
 	_wake_workflow(event, rows)

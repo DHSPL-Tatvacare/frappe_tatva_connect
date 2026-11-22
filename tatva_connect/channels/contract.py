@@ -14,6 +14,7 @@ DECLARES a `DECLARATION` and it IMPLEMENTS a fixed surface:
   already_processed(payload, event, account)      -> bool                      [spine contract]
   account_for_payload(payload, event)             -> account | None            [spine contract]
   handle(payload, event, account)                 -> None                      [spine contract]
+  event_type(payload, event)                      -> str | None                [spine contract, required when `events` is declared]
 
 Plus one method per READ capability it declares, and none if it declares none:
 
@@ -198,6 +199,8 @@ class Declaration:
 	outcomes: frozenset
 	capabilities: frozenset
 	number_format: str
+	# The webhook event names this adapter reads, in display order; each is a switch on the account, and empty means no switch.
+	events: tuple
 
 	def __post_init__(self):
 		unknown = set(self.outcomes) - set(OUTCOMES)
@@ -260,10 +263,11 @@ class Declaration:
 			"outcomes": sorted(self.outcomes),
 			"capabilities": sorted(self.capabilities),
 			"number_format": self.number_format,
+			"events": list(self.events),
 		}
 
 
-def declare(*, channel, provider, account_doctype, outcomes, capabilities, number_format) -> Declaration:
+def declare(*, channel, provider, account_doctype, outcomes, capabilities, number_format, events) -> Declaration:
 	"""Build a declaration. Called once per adapter, at module scope, so an adapter that claims an
 	outcome the vocabulary does not have — or a number format nobody defined — fails at IMPORT, not on
 	the one payload that needed it. Every argument is required: a defaulted number format would be this
@@ -275,4 +279,5 @@ def declare(*, channel, provider, account_doctype, outcomes, capabilities, numbe
 		outcomes=frozenset(outcomes),
 		capabilities=frozenset(capabilities),
 		number_format=number_format,
+		events=tuple(events),
 	)

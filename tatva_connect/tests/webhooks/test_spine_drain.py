@@ -19,6 +19,7 @@ _TAG = "drain-test"
 
 def _wanted():
 	adapter = MagicMock()
+	adapter.DECLARATION.events = ()  # an adapter with no per-account event switches, so the spine's gate stays out of the way
 	adapter.screen.return_value = (True, None)
 	return adapter
 
@@ -180,6 +181,7 @@ class TestTheDrain(_Case):
 	def test_a_declined_row_is_cancelled_with_its_reason(self):
 		name = _stored(0)
 		declining = MagicMock()
+		declining.DECLARATION.events = ()
 		declining.screen.return_value = (False, "no CRM lead holds the number")
 		proc, _kick = self._drain(adapter=declining)
 		proc.assert_not_called()

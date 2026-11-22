@@ -51,6 +51,8 @@ DECLARATION = contract.declare(
 	# `bypass_guardrails` says Bolna accepts a per-call "dial now, don't wait for the agent's calling window" instruction; the node offers the author a tick BECAUSE this is declared, and a provider that omits it never renders the field.
 	capabilities={"recording", "bypass_guardrails"},
 	number_format=contract.E164_PLUS,
+	# No webhook event is switchable per account here, so the spine's event gate never applies.
+	events=(),
 )
 
 

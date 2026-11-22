@@ -87,12 +87,12 @@ class TestChannelContract(FrappeTestCase):
 		with self.assertRaises(ValueError):
 			contract.declare(
 				channel="whatsapp", provider="Imaginary", account_doctype="WhatsApp Account",
-				outcomes={"telepathed"}, capabilities=set(), number_format=contract.E164_PLAIN,
+				outcomes={"telepathed"}, capabilities=set(), number_format=contract.E164_PLAIN, events=(),
 			)
 		with self.assertRaises(ValueError):
 			contract.declare(
 				channel="whatsapp", provider="Imaginary", account_doctype="WhatsApp Account",
-				outcomes=set(), capabilities={"mind-reading"}, number_format=contract.E164_PLAIN,
+				outcomes=set(), capabilities={"mind-reading"}, number_format=contract.E164_PLAIN, events=(),
 			)
 
 	def test_every_outcome_wati_declares_is_one_it_can_actually_emit(self):
@@ -323,7 +323,7 @@ class TestStoreAndSendStaySeparate(FrappeTestCase):
 		stored = store.to_e164("9876543210")
 		wire = contract.declare(
 			channel="whatsapp", provider="Probe", account_doctype="WhatsApp Account",
-			outcomes={"sent"}, capabilities={"templates"}, number_format=contract.E164_PLAIN,
+			outcomes={"sent"}, capabilities={"templates"}, number_format=contract.E164_PLAIN, events=(),
 		).conform_number(stored)
 
 		self.assertEqual(stored, "+919876543210")

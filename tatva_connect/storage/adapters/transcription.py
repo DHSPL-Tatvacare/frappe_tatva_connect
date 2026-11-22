@@ -37,6 +37,8 @@ DECLARATION = contract.declare(
 	capabilities=set(),
 	# Declared because the contract requires one; nothing on this channel ever addresses a phone number.
 	number_format=contract.E164_PLUS,
+	# No webhook event is switchable per account here, so the spine's event gate never applies.
+	events=(),
 )
 
 

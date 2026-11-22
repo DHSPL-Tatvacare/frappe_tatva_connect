@@ -47,6 +47,7 @@ Adapter contract (duck-typed module, no ABC):
   * already_processed(payload, event, account) -> idempotency vs the target doctype
   * handle(payload, event, account)            -> parse + DB moves + fail-closed attribution
   * account_for_payload(payload, event)        -> re-derive the account on replay and reconcile
+  * event_type(payload, event)                -> the eventType keyed by the account's switches; required when DECLARATION.events is set
 """
 import time
 
@@ -54,7 +55,7 @@ import frappe
 from frappe import _
 from frappe.integrations.utils import create_request_log
 
-from tatva_connect.channels import resolve
+from tatva_connect.channels import resolve, switches
 from tatva_connect.utils import book_drain, release_drain
 from tatva_connect.webhooks import ingress, registry
 from tatva_connect.workflow_engine import thresholds
@@ -238,7 +239,9 @@ def _screen(adapter, payload, event, account):
 	that would have recorded its misbehaviour.
 	"""
 	try:
-		wanted, reason = adapter.screen(payload, event, account)
+		# The account's event switch first, so an unticked or unsupported eventType never reaches the adapter's own screen.
+		off = switches.declined(adapter, payload, event, account)
+		wanted, reason = (False, off) if off else adapter.screen(payload, event, account)
 	except Exception:
 		frappe.log_error(title="webhook spine: screen raised", message=frappe.get_traceback())
 		return True, None
