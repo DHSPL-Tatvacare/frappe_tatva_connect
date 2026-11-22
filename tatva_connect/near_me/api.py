@@ -19,7 +19,7 @@ from frappe import _
 from frappe.utils import flt, get_datetime, getdate
 
 from tatva_connect import automation
-from tatva_connect.access import team
+from tatva_connect.access import ledger, team
 from tatva_connect.api.list_link_titles import titles_for
 from tatva_connect.location.api import NEAR_MAX_ROWS, haversine, leads_within_radius
 from tatva_connect.location.route_order import resolve as route_order
@@ -27,7 +27,7 @@ from tatva_connect.tasks.tasks import DONE_STATUS, completed_on, open_statuses
 from tatva_connect.whatsapp.phone import lookup_e164
 
 SWITCH = "Location::NearMe::directory"
-ROLE = "Field Map User"
+ROLE = ledger.FIELD_MAP_USER
 # First load asks for no radius and the server walks this ladder, stopping at the first ring that holds
 # a doctor. A fixed default cannot be right in both a dense city and a sparse territory: 15 km showed an
 # empty panel on a rep whose nearest doctor was further out, and widening the default to fit that rep

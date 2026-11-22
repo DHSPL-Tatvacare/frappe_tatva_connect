@@ -155,6 +155,11 @@ class TestManagerAddsUsers(IntegrationTestCase):
 		doc = self._insert(self.sales_manager, f"{TAG}-new@example.test", ["Sales User"])
 		self.assertIn("Sales User", frappe.get_roles(doc.name))
 
+	def test_a_sales_manager_hands_out_near_me(self):
+		"""Near Me is a field team's tool, so the manager who adds the rep grants its role without a System Manager."""
+		doc = self._insert(self.sales_manager, f"{TAG}-field@example.test", ["Sales User", "Field Map User"])
+		self.assertIn("Field Map User", frappe.get_roles(doc.name))
+
 	def test_a_manager_of_two_apps_grants_both(self):
 		doc = self._insert(self.two_apps, f"{TAG}-union@example.test", ["Sales User", "Insights User"])
 		self.assertTrue({"Sales User", "Insights User"} <= set(frappe.get_roles(doc.name)))

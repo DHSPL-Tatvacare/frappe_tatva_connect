@@ -81,7 +81,7 @@ Access has **three independent axes** — never blend them:
 | `Sales Manager` | bucket role | rep + curate config + manage automation/integrations |
 | `WhatsApp User` | capability | read WhatsApp doctypes; send via gated path |
 | `WhatsApp Admin` | capability | manage WhatsApp accounts/settings |
-| `Field Map User` | capability | single gate for the Near Me page |
+| `Field Map User` | capability | single gate for the Near Me page; a Sales Manager grants it |
 | `System Manager` | admin | full backstop on every doctype |
 
 A person = **one bucket role** (Sales User/Manager) **+** capability add-ons. We never merge them into a

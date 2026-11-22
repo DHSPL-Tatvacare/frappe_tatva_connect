@@ -61,11 +61,12 @@ INSIGHTS_ADMIN = "Insights Admin"          # insights; authors dashboards, and `
 INSIGHTS_USER = "Insights User"            # insights; the app's front door — every endpoint defaults to this role
 ALL = "All"  # every authenticated login silently holds this — see POLICY §5
 PARTNER_API_USER = "Partner API User"  # the marker a partner login carries; it grants no DocPerm, and its keys stay a System Manager's
+FIELD_MAP_USER = "Field Map User"  # capability: the one gate for Near Me; a field team's manager hands it out
 DESK_USER = "Desk User"  # automatic (permissions.py:40) — ungrantable, but a DocPerm row naming it means "any staff login"
 
 # Each app's manager role and the roles it may hand out; published as `hooks.user_invitation`, and helpdesk declares Agent Manager's itself.
 USER_ADMINS = {
-	SALES_MANAGER: (SALES_USER, SALES_MANAGER, PARTNER_API_USER),
+	SALES_MANAGER: (SALES_USER, SALES_MANAGER, PARTNER_API_USER, FIELD_MAP_USER),
 	AUTOMATION_MANAGER: (WHATSAPP_USER, WHATSAPP_ADMIN, AUTOMATION_MANAGER),
 	MODERATOR: (LMS_STUDENT, COURSE_CREATOR, BATCH_EVALUATOR, MODERATOR),
 	INSIGHTS_ADMIN: (INSIGHTS_USER, INSIGHTS_ADMIN),
