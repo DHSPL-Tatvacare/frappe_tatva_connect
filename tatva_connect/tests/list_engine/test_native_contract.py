@@ -30,6 +30,7 @@ from frappe.utils import add_to_date, now_datetime, nowdate
 
 from tatva_connect.api import list_link_titles
 from tatva_connect.list_engine import derived
+from tatva_connect.tests.list_engine.test_list_engine import closed_bucket
 
 TASK = "CRM Task"
 PROBE = "NativeContractProbe"
@@ -60,7 +61,7 @@ class NativeContractCase(FrappeTestCase):
 			"due_end_of_today": ("Backlog", f"{nowdate()} 23:59:59", "Due Today"),
 			"upcoming": ("Todo", add_to_date(now, days=1), "Upcoming"),
 			"no_due_date": ("Todo", None, "No Due Date"),
-			"history": ("Done", add_to_date(now, days=-3), "History"),
+			"history": ("Done", add_to_date(now, days=-3), closed_bucket("Done")),
 		}
 		self.names = {}
 		for label, (status, due, _value) in self.expected.items():

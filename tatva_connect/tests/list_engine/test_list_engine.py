@@ -40,6 +40,11 @@ def _rows_arg(*names):
 	return list(names)
 
 
+def closed_bucket(status):
+	"""Where the operator's Task Status row files a closed task; that row is Desk data, so its names are read, never typed."""
+	return derived.value_of(derived.get(TASK, FIELD), frappe._dict(status=status, due_date=None))
+
+
 class ListEngineCase(FrappeTestCase):
 	"""One fixture set on every boundary the declaration has, scoped by title so counts stay deterministic."""
 
@@ -58,8 +63,8 @@ class ListEngineCase(FrappeTestCase):
 			# The mutation harness planted that exact off-by-one and nothing here noticed until this fixture.
 			"due_at_the_bound": ("Todo", f"{add_days(nowdate(), 1)} 00:00:00", "Upcoming"),
 			"no_due_date": ("Todo", None, "No Due Date"),
-			"done_past_due": ("Done", add_to_date(now, days=-3), "History"),
-			"canceled_past_due": ("Canceled", add_to_date(now, days=-3), "History"),
+			"done_past_due": ("Done", add_to_date(now, days=-3), closed_bucket("Done")),
+			"canceled_past_due": ("Canceled", add_to_date(now, days=-3), closed_bucket("Canceled")),
 		}
 		self.names = {}
 		for label, (status, due, _value) in self.expected.items():
@@ -211,7 +216,7 @@ class TestEveryBranchCarriesIt(ListEngineCase):
 		result = self._get_data(view={"view_type": "kanban"}, column_field=FIELD)
 		counts = {c["name"]: c["all_count"] for c in result["kanban_columns"]}
 		self.assertGreaterEqual(counts["Overdue"], 2)
-		self.assertGreaterEqual(counts["History"], 2)
+		self.assertGreaterEqual(sum(counts[v] for v in {closed_bucket("Done"), closed_bucket("Canceled")}), 2)
 
 
 class TestTheMenusOfferIt(ListEngineCase):
@@ -424,7 +429,7 @@ class TestTheShapesTheFrontendActuallySends(ListEngineCase):
 	def test_a_derived_filter_still_honours_default_filters(self):
 		# The lead-detail Tasks tab scopes with default_filters; dropping it returned the whole site.
 		scoped = self._get_data(
-			filters={FIELD: "History"},
+			filters={FIELD: closed_bucket("Done")},
 			default_filters={"title": ["like", f"{PROBE} done_past_due"]},
 		)
 		self.assertEqual({r["name"] for r in scoped["data"]}, {self.names["done_past_due"]})

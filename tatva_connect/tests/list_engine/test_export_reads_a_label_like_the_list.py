@@ -85,13 +85,14 @@ class TestExportReadsALabelLikeTheList(FrappeTestCase):
 			"doctype": TASK, "title": TASK, "file_format_type": "CSV",
 			"fields": frappe.as_json(args["fields"]), "filters": frappe.as_json(args["filters"]),
 			"order_by": args.get("order_by") or "", "start": "0", "view": "Report",
-			"export_in_background": "1",
+			"export_in_background": "1", "as_shown": "1",
 		})
 		if args.get("selected_items"):
 			frappe.local.form_dict["selected_items"] = frappe.as_json(args["selected_items"])
 		job = frappe.get_doc("CRM Export Job", list_export.export_query()["job"])
 		made = list_export.produce_export(job, frappe.parse_json(job.params), lambda rows: None)
 		rows = list(csv.reader(io.StringIO(frappe.safe_decode(made["content"]))))
+		self.made, self.file_rows = made, rows[1:]
 		# Column 0 is frappe's own `Sr`; `name` is the first field asked for, so column 1 is the id.
 		return {row[1] for row in rows[1:] if len(row) > 1}
 
@@ -124,6 +125,13 @@ class TestExportReadsALabelLikeTheList(FrappeTestCase):
 		"""A key is already a key; reading it a second time may not move it."""
 		self._both_agree(self._scope(custom_task_type=self.type_a), set(self.on_a))
 
+	def test_the_job_counts_the_rows_its_file_holds(self):
+		"""The Bulk Actions row said "0 rows" for every list export, whatever the file held."""
+		self._exported(self._scope())
+		self.assertEqual(len(self.file_rows), 4)
+		self.assertEqual(self.made["rows"], len(self.file_rows))
+		self.assertFalse(self.made["truncated"])
+
 	def test_an_ordinary_column_is_never_translated(self):
 		"""Nothing outside a Link at a composite master goes near the rule."""
 		self._both_agree(self._scope(status="Todo"), set(self.on_a) | set(self.on_b))
@@ -141,7 +149,7 @@ class TestAnExportedCellReadsAsTheScreenDoes(TestExportReadsALabelLikeTheList):
 			"doctype": TASK, "title": TASK, "file_format_type": "CSV",
 			"fields": frappe.as_json(args["fields"]), "filters": frappe.as_json(args["filters"]),
 			"order_by": args.get("order_by") or "", "start": "0", "view": "Report",
-			"export_in_background": "1",
+			"export_in_background": "1", "as_shown": "1",
 		})
 		job = frappe.get_doc("CRM Export Job", list_export.export_query()["job"])
 		made = list_export.produce_export(job, frappe.parse_json(job.params), lambda rows: None)
@@ -185,5 +193,19 @@ class TestAnExportedCellReadsAsTheScreenDoes(TestExportReadsALabelLikeTheList):
 		})
 		list_export.export_query()
 		rows = list(csv.reader(io.StringIO(frappe.safe_decode(frappe.local.response.filecontent))))
+		at = rows[0].index("Task Type")
+		self.assertEqual({row[at] for row in rows[1:]}, {self.type_a, self.type_b})
+
+	def test_desk_keeps_keys_in_its_background_export_too(self):
+		"""Desk's "Export in Background" never sends `as_shown`, so its file reads exactly as its foreground one."""
+		frappe.local.form_dict = frappe._dict({
+			"doctype": TASK, "title": TASK, "file_format_type": "CSV",
+			"fields": frappe.as_json(FIELDS),
+			"filters": frappe.as_json({"custom_task_type": ["in", [self.type_a, self.type_b]]}),
+			"order_by": "creation asc", "start": "0", "view": "Report", "export_in_background": "1",
+		})
+		job = frappe.get_doc("CRM Export Job", list_export.export_query()["job"])
+		made = list_export.produce_export(job, frappe.parse_json(job.params), lambda rows: None)
+		rows = list(csv.reader(io.StringIO(frappe.safe_decode(made["content"]))))
 		at = rows[0].index("Task Type")
 		self.assertEqual({row[at] for row in rows[1:]}, {self.type_a, self.type_b})

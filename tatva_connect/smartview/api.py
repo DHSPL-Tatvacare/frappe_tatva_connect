@@ -482,8 +482,7 @@ def produce_export(job, params, progress):
 		if len(batch) < PAGE_MAX:
 			break
 		page += 1
-	# Only the CEILING truncates; a reader who got the rows they asked for was not cut short.
-	truncated = len(rows) >= cap and (asked_for is None or cap < asked_for)
+	truncated = exports.truncated(len(rows), cap, asked_for)
 	rows = rows[:cap]
 
 	# Logged where the file becomes REAL: a queued export that produced nothing is not a read that left.

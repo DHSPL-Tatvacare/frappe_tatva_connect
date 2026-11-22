@@ -23,7 +23,7 @@ import frappe
 
 from tatva_connect import exports
 from tatva_connect.api import list_export
-from tatva_connect.tests.list_engine.test_list_engine import FIELD, PROBE, TASK, ListEngineCase
+from tatva_connect.tests.list_engine.test_list_engine import FIELD, PROBE, TASK, ListEngineCase, closed_bucket
 
 SCOPE = {"title": ["like", f"{PROBE}%"]}
 COLUMNS = ["name", "title", "status", "due_date", FIELD]
@@ -45,7 +45,7 @@ class TestTheExportShipsWhatTheScreenShowed(ExportCase):
 	def test_a_derived_filter_selects_exactly_the_rows_the_list_shows(self):
 		"""The narrowing travels as identifiers, so the ids ARE the promise — `reportview.export_query:437`
 		turns `selected_items` into `name in (…)` and discards the filters entirely."""
-		for value in ("Overdue", "Due Today", "History"):
+		for value in ("Overdue", "Due Today", closed_bucket("Done")):
 			with self.subTest(value):
 				shown = {
 					name
@@ -120,10 +120,8 @@ class TestNativeIsUntouched(ExportCase):
 class TestAnExportedCellIsNeverAFormula(ExportCase):
 	"""A name a partner supplies is inert in the CRM and executes when a manager opens the export.
 
-	Frappe neutralises nothing: `csvutils`, `xlsxutils` and `reportview` were all read and carry no
-	formula guard, and the CSV path's `handle_html` strips markup only — a payload with no `<` in it never
-	meets a sanitiser at any point between the API and Excel. So the cell travels intact and the
-	spreadsheet, not the CRM, is what runs it.
+	Desk's export is frappe's own, and frappe v16's `get_csv_bytes` quotes a formula-leading cell itself;
+	this locks that the override still reaches it, so an upgrade that drops it goes red here.
 	"""
 
 	def _csv_of(self, title):

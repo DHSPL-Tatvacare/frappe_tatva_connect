@@ -31,7 +31,7 @@
    "read_only": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
-   "description": "Which producer builds the file. A closed set, resolved through the registry in exports.py — never a caller-supplied dotted path."
+   "description": "Which screen the export was taken from."
   },
   {
    "fieldname": "reference",
@@ -84,7 +84,7 @@
    "default": "1",
    "read_only": 1,
    "no_copy": 1,
-   "description": "Ticked once the owner has opened this job in the Bulk Actions panel since it last finished."
+   "description": "Ticked once its owner has opened the finished job."
   },
   {
    "fieldname": "job_id",
@@ -103,7 +103,7 @@
    "fieldtype": "Long Text",
    "label": "Params",
    "read_only": 1,
-   "description": "What the list was showing when Download was pressed, as JSON. The download IS the screen, so the worker re-runs the same read with these."
+   "description": "The filters and columns the export was taken with, as JSON."
   },
   {
    "fieldname": "error_section",
@@ -151,6 +151,20 @@
    "if_owner": 1,
    "read": 1,
    "role": "Sales User"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "role": "Agent Manager"
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "if_owner": 1,
+   "read": 1,
+   "role": "Agent"
   }
  ],
  "sort_field": "creation",

@@ -31,7 +31,13 @@ import typing
 import frappe
 
 from tatva_connect.list_engine import derived, engine
-from tatva_connect.tests.list_engine.test_list_engine import PROBE, TASK, ListEngineCase, _rows_arg
+from tatva_connect.tests.list_engine.test_list_engine import (
+	PROBE,
+	TASK,
+	ListEngineCase,
+	_rows_arg,
+	closed_bucket,
+)
 
 FIELD = "due_state"
 CLOSED = ["Done", "Canceled"]
@@ -56,6 +62,9 @@ class TranslationCase(ListEngineCase):
 	def _rows_for(self, filter_value):
 		result = self._get_data(filters={"title": ["like", f"{PROBE}%"], FIELD: filter_value})
 		return result, {r["name"] for r in result["data"]}
+
+	def _closed(self):
+		return sorted({closed_bucket("Done"), closed_bucket("Canceled")})
 
 	def _fixtures_reading(self, *values):
 		return {name for name, value in self._shown(self._get_data()).items() if value in values}
@@ -83,14 +92,14 @@ class TestEveryOperatorTheMenuOffers(TranslationCase):
 
 	def test_not_equals_returns_exactly_the_complement(self):
 		_result, got = self._rows_for(["!=", "Overdue"])
-		self.assertEqual(got, self._fixtures_reading("Due Today", "Upcoming", "No Due Date", "History"))
+		self.assertEqual(got, self._fixtures_reading("Due Today", "Upcoming", "No Due Date", *self._closed()))
 
 	def test_in_returns_the_union_of_the_named_buckets(self):
-		_result, got = self._rows_for(["in", ["Overdue", "History"]])
-		self.assertEqual(got, self._fixtures_reading("Overdue", "History"))
+		_result, got = self._rows_for(["in", ["Overdue", *self._closed()]])
+		self.assertEqual(got, self._fixtures_reading("Overdue", *self._closed()))
 
 	def test_not_in_returns_the_union_of_all_the_others(self):
-		_result, got = self._rows_for(["not in", ["History"]])
+		_result, got = self._rows_for(["not in", self._closed()])
 		self.assertEqual(got, self._fixtures_reading("Overdue", "Due Today", "Upcoming", "No Due Date"))
 
 	def test_is_set_is_every_bucket_and_is_not_set_is_none_of_them(self):

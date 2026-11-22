@@ -88,14 +88,13 @@ def _cells_read_as_the_app_does(doctype=None, fields=None):
 	app's ONE answer to how a value reads and is asked here exactly as notifications and rule previews ask
 	it; the header row is named the way the screen names it and every other column passes through untouched.
 
-	NAME A DOCTYPE TO GET THAT, and only the SPA's export does. Desk's own export is left dumping keys,
-	because an operator round-trips it back through Data Import and a label is not a key — the formula
-	guard below still applies to both, because that one neutralises a payload rather than reading a value.
+	NAME A DOCTYPE TO GET THAT, and only the SPA's export does (`as_shown` on its job). Desk's exports keep
+	keys, because an operator round-trips them back through Data Import and a label is not a key.
 
-	`title` on a lead or a task is free text a partner or a rep supplies, and nothing on the way in or the
-	way out treats it as dangerous — frappe has no formula guard anywhere (`csvutils`, `xlsxutils` and
-	`reportview` were all checked). So `=HYPERLINK("http://…"&A1)` in a name is inert in the CRM and runs
-	the moment a manager opens the export. The payload carries no `<`, so the HTML sanitiser never sees it.
+	`title` on a lead or a task is free text a partner or a rep supplies, so `=HYPERLINK("http://…"&A1)` in
+	a name runs the moment a manager opens the file. Frappe v16's own writers neutralise it
+	(`desk.utils.get_csv_bytes`, `xlsxutils.make_xlsx`); `_as_text` applies the app's rule to every cell
+	this wrap rewrites, so a swapped-in label never depends on which writer runs.
 
 	THE WRAP IS THE SEAM, because `_export_query` has no other. It goes from `DatabaseQuery.execute` to
 	finished bytes inside one function, and its only early exit hands back the encoded file. Sanitising
@@ -108,12 +107,15 @@ def _cells_read_as_the_app_does(doctype=None, fields=None):
 	from frappe.utils import xlsxutils
 
 	native_csv, native_xlsx = desk_utils.get_csv_bytes, xlsxutils.make_xlsx
-	composite = _composite_columns(doctype, fields)
+	composite = _composite_columns(doctype, fields) if doctype else {}
 	names = _column_names(doctype, fields) if doctype else {}
 	# One label read per DISTINCT value per column: a hundred thousand rows of six stages cost six reads.
 	seen = {}
 
 	def cell(index, value, is_header):
+		# No doctype is Desk's export: frappe's own writer guards it, so its file matches its foreground one cell for cell.
+		if not doctype:
+			return value
 		if is_header:
 			return _as_text(names.get(index, value))
 		if index not in composite:
@@ -122,7 +124,11 @@ def _cells_read_as_the_app_does(doctype=None, fields=None):
 			seen[(index, value)] = labels.shown(doctype, composite[index], value)
 		return _as_text(seen[(index, value)])
 
+	# What the file holds, counted where the rows already pass: `_export_query` puts its header at data[0].
+	written = {"rows": 0}
+
 	def read(data):
+		written["rows"] = max(len(data) - 1, 0)
 		return [[cell(i, v, not n) for i, v in enumerate(row)] for n, row in enumerate(data)]
 
 	# *args/**kwargs deliberately: the wrapper touches the ROWS and nothing else, so an upstream signature change cannot silently drop an argument.
@@ -134,7 +140,7 @@ def _cells_read_as_the_app_does(doctype=None, fields=None):
 
 	desk_utils.get_csv_bytes, xlsxutils.make_xlsx = safe_csv, safe_xlsx
 	try:
-		yield
+		yield written
 	finally:
 		desk_utils.get_csv_bytes, xlsxutils.make_xlsx = native_csv, native_xlsx
 
@@ -146,8 +152,8 @@ def export_query():
 	Native sets `limit_page_length = None` and streams the whole result — that ONE assignment is all this
 	override changes. Everything else is frappe's own: `get_form_params`, `pop_csv_params` and
 	`_export_query` are called, never reimplemented, so a Desk report exports exactly as it always did.
-	The background branch is frappe's alone and is delegated untouched, because this endpoint is
-	site-wide — overriding it must not quietly remove a Desk feature the CRM happens not to use.
+	The background flag is native's and the delivery ours: it queues a `CRM Export Job` (`crm_export_job.py`
+	says why not native's email) and, as native does, tells the person where the file will land.
 
 	The cap CAPS. An export over the ceiling returns the ceiling; it is never refused."""
 	from frappe.desk import reportview
@@ -163,17 +169,23 @@ def export_query():
 	csv_params = pop_csv_params(form_params)
 	# Report View sends this for its on-screen table and the query builder refuses it; native pops it here too.
 	form_params.pop("with_link_titles", None)
+	# Ours, popped before the query sees it: only the SPA sends it, asking for cells as its list shows them.
+	as_shown = frappe.cint(form_params.pop("as_shown", 0))
 	# POPPED, not read — `get_form_params` leaves it in and it reached the query builder as an unknown keyword, 500ing every Desk export. Native pops it here for the same reason.
 	# Native's own flag, our delivery: its background branch EMAILS the file; the tab that asked wants it back.
 	if frappe.cint(form_params.pop("export_in_background", 0)):
-		return exports.queue(
+		queued = exports.queue(
 			"List", form_params.get("doctype"),
 			"xlsx" if form_params.get("file_format_type") == "Excel" else "csv",
-			{"form_params": dict(form_params), "csv_params": dict(csv_params)},
+			{"form_params": dict(form_params), "csv_params": dict(csv_params), "as_shown": as_shown},
 		)
-	# No labels on this path: it is Desk's own export, and an operator round-trips it back through Data Import, which reads keys.
-	with _cells_read_as_the_app_does():
-		return reportview._export_query(form_params, csv_params)
+		# Native's own notice, so Desk's dialog is not left silent; the SPA's `call` never reads a message.
+		frappe.msgprint(frappe._("Your export is being prepared and will be attached to {0}.").format(
+			frappe.utils.get_link_to_form(exports.DOCTYPE, queued["job"])
+		))
+		return queued
+	# Desk's own export, untouched: frappe's writers already guard formula cells, and Data Import reads keys.
+	return reportview._export_query(form_params, csv_params)
 
 
 def produce_export(job, params, progress):
@@ -181,7 +193,7 @@ def produce_export(job, params, progress):
 
 	FRAPPE'S OWN `_export_query`, CALLED NOT REIMPLEMENTED. It already applies `can_export`, writes the
 	`Access Log` row, runs the query and formats the file, and it answers `(title, extension, content)`
-	when told not to populate the response. That is exactly a producer, which is why this is nine lines:
+	when told not to populate the response. That is exactly a producer, which is why this is so short:
 	the whole point of this module is that native's export is never re-expressed here.
 
 	`progress` is not called. This producer is ONE query — there are no pages to report, and a callback
@@ -193,9 +205,12 @@ def produce_export(job, params, progress):
 	# time here would be a second place that decides what an export may carry.
 	form_params = frappe._dict(params.get("form_params") or {})
 	csv_params = frappe._dict(params.get("csv_params") or {})
-	with _cells_read_as_the_app_does(form_params.get("doctype"), form_params.get("fields")):
+	doctype = form_params.get("doctype") if params.get("as_shown") else None
+	with _cells_read_as_the_app_does(doctype, form_params.get("fields")) as written:
 		title, extension, content = reportview._export_query(form_params, csv_params, populate_response=False)
-	return {"stem": title, "ext": extension, "content": content, "rows": None, "truncated": False}
+	rows = written["rows"]
+	truncated = exports.truncated(rows, frappe.cint(form_params.get("limit_page_length")), frappe.cint(form_params.get("page_length")))
+	return {"stem": title, "ext": extension, "content": content, "rows": rows, "truncated": truncated}
 
 
 @frappe.whitelist()

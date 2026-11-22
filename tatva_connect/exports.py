@@ -47,6 +47,12 @@ def row_cap():
 	return frappe.cint(frappe.get_system_settings("max_report_rows")) or DEFAULT_ROW_CAP
 
 
+def truncated(rows, limit, asked_for):
+	"""Whether a file stopped short: only the CEILING truncates, so a reader who got the rows they asked for was not cut off.
+	`asked_for` empty means "everything"; a `limit` of 0 is no limit at all."""
+	return bool(limit) and rows >= limit and (not asked_for or limit < asked_for)
+
+
 # source -> producer; returns {"stem", "ext", "content", "rows", "truncated"}. Closed by construction.
 _PRODUCERS = {
 	"Smart View": "tatva_connect.smartview.api.produce_export",
