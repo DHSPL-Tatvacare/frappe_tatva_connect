@@ -49,7 +49,8 @@ class TatvaHDTicket(HDTicket):
 	def create_communication_via_contact(self, message: str, attachments: list[dict] | None = None,
 	                                     new_ticket: bool = False):
 		with self.replying_customer():
-			return super().create_communication_via_contact(message, attachments, new_ticket)
+			# `or []`: the parent is typed `list[dict] = []`, and a ticket's own save calls this with no attachments.
+			return super().create_communication_via_contact(message, attachments or [], new_ticket)
 
 	def on_communication_update(self, c):
 		# Stock re-saves the ticket with the caller's permissions, which a gated lane never holds.

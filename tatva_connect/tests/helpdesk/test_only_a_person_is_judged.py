@@ -144,6 +144,11 @@ class TestOnlyAPersonIsJudged(FrappeTestCase):
 		self.a_gate("Resolved", demands=DISPOSITION)
 		self.assertEqual(self.move(self.a_ticket(), "Resolved", flag=CUSTOMER_REPLY), "Resolved")
 
+	def test_a_new_ticket_with_a_description_saves(self):
+		"""Its save posts the description as the customer's first message with no attachments; the typed parent refused a None."""
+		ticket = self.a_ticket(description="The first message, posted on save.")
+		self.assertTrue(frappe.db.exists("Communication", {"reference_doctype": TICKET, "reference_name": ticket.name}))
+
 	def test_the_workflow_engine_is_never_judged(self):
 		self.a_gate("Resolved", demands=DISPOSITION)
 		ticket = self.a_ticket()
