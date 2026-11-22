@@ -644,6 +644,8 @@ after_migrate = [
 	"tatva_connect.dashboard.seed.ensure_rows",
 	# One Tatva Analytics Control row per model in code, created off; never overwrites an operator edit.
 	"tatva_connect.tatva_analytics.engine.sync_controls",
+	# Every account lists its adapter's webhook events, all unticked, so the operator ticks them without a first save.
+	"tatva_connect.channels.switches.sync_accounts",
 	# Automation control plane: seed the catalog rows, then assert no doc_event/scheduler path drifts out of the registry (catalog after schema, drift after rows exist).
 	"tatva_connect.automation.seed.sync_catalog",
 	# Sync toggle-owned infrastructure (log-clear registration, scheduled-job stopped flag) to each row's state.

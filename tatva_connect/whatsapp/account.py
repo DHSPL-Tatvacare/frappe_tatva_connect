@@ -28,7 +28,7 @@ class ChannelWhatsAppAccount(WhatsAppAccount):
 			assert_enabled()
 		ingress.assert_ingress_config(self)
 		warn_if_multi_number_undeclared(self)
-		# Saving lists every event the adapter declares, keeping existing ticks; a first save on a new deploy fills the table.
+		# A provider change on save re-lists the adapter's events, keeping existing ticks; migrate fills the table for every account.
 		switches.sync(self)
 
 	def on_update(self):
