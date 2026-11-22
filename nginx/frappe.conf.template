@@ -13,6 +13,20 @@ map $uri $csp_form_action {
 	~^/api/method/frappe\.integrations\.oauth2\.authorize$ "'self' https: http://localhost:* http://127.0.0.1:*";
 }
 
+# Search engines index the public API docs only; an empty value makes add_header send nothing.
+map $uri $tatva_robots_tag {
+	default "noindex, nofollow";
+	~^/docs "";
+}
+
+# One rate bucket per login session; guests and token/webhook callers (no session) fall back to their IP.
+map $cookie_sid $tatva_rate_key {
+	default $cookie_sid;
+	"" $binary_remote_addr;
+	Guest $binary_remote_addr;
+}
+limit_req_zone $tatva_rate_key zone=tatva_per_session:10m rate=20r/s;
+
 # The webhook token is the account's credential (webhooks.ingress.verify), so the access log carries the path with that one segment masked.
 map $request_uri $tatva_log_uri {
 	default $request_uri;
@@ -159,6 +173,10 @@ server {
 		proxy_set_header X-Use-X-Accel-Redirect True;
 		proxy_read_timeout ${PROXY_READ_TIMEOUT};
 		proxy_redirect off;
+
+		# Flood guard far above human speed (busiest real IP peaked at 9.5 r/s); static files never reach here.
+		limit_req zone=tatva_per_session burst=200 nodelay;
+		limit_req_status 429;
 
 		# Same re-resolution; no URI part is load-bearing — spelling one out drops the webhook/mcp rewrites ($request_uri) or the percent-encoding in /api/resource/CRM%20Lead ($uri).
 		set $backend_upstream "${BACKEND}";
