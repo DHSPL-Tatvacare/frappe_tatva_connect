@@ -47,6 +47,7 @@ SECTIONS = {
 	"screening": ("Screening",        50, "custom_screening_answers",      "CRM Lead Screening Answer",  0, "question_hash", 1, "value"),
 	"care":      ("Care & Providers", 60, "custom_care_providers_profile", "CRM Care Providers Profile", 0, "",            0, ""),
 	"drug":      ("Drug Program",     70, "custom_drug_program_profile",   "CRM Drug Program Profile",   1, "cycle_date",  0, ""),
+	"ship":      ("Shipment",         75, "custom_shipment_profile",       "CRM Shipment Profile",       1, "order_key",   0, ""),
 	"metrics":   ("Activity Metrics", 80, "custom_lead_activity_metrics",  "CRM Lead Activity Metrics",  0, "",            0, ""),
 }
 
