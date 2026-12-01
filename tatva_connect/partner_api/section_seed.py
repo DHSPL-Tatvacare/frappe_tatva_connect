@@ -20,6 +20,9 @@ _ROWS = [
 	{"section_key": "screening", "title": "Screening", "display_order": 50, "child_table_field": "custom_screening_answers", "target_doctype": "CRM Lead Screening Answer", "is_multi_row": 0, "row_key_field": "question_hash", "is_key_value": 1, "value_field": "value", "label_field": "label", "question_field": "question"},
 	{"section_key": "care", "title": "Care & Providers", "display_order": 60, "child_table_field": "custom_care_providers_profile", "target_doctype": "CRM Care Providers Profile", "is_multi_row": 0, "row_key_field": "", "is_key_value": 0, "value_field": "", "label_field": "", "question_field": ""},
 	{"section_key": "drug", "title": "Drug Program", "display_order": 70, "child_table_field": "custom_drug_program_profile", "target_doctype": "CRM Drug Program Profile", "is_multi_row": 1, "row_key_field": "cycle_date", "is_key_value": 0, "value_field": "", "label_field": "", "question_field": ""},
+	# Multi-row: a patient gets more than one order (welcome kit, medicine refills, store orders), and a split order is one row per parcel.
+	# Keyed on `order_key`, placement time then the order's own id: ids from two partners sort in no useful order, so the time leads.
+	{"section_key": "ship", "title": "Shipment", "display_order": 75, "child_table_field": "custom_shipment_profile", "target_doctype": "CRM Shipment Profile", "is_multi_row": 1, "row_key_field": "order_key", "is_key_value": 0, "value_field": "", "label_field": "", "question_field": ""},
 	{"section_key": "metrics", "title": "Activity Metrics", "display_order": 80, "child_table_field": "custom_lead_activity_metrics", "target_doctype": "CRM Lead Activity Metrics", "is_multi_row": 0, "row_key_field": "", "is_key_value": 0, "value_field": "", "label_field": "", "question_field": ""},
 ]
 

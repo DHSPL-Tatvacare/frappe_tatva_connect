@@ -274,6 +274,13 @@
             },
             "description": "The drug program, one row per cycle: indication, dosage, prescription, and order. One object per row, matched by `cycle_date`. See [Sections](/discover-schema#sections)."
           },
+          "custom_shipment_profile": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShipmentProfile"
+            },
+            "description": "Orders and their shipments, one row per order or parcel: order and shipment status, courier, tracking and delivery dates. One object per row, matched by `order_key`. See [Sections](/discover-schema#sections)."
+          },
           "custom_lead_activity_metrics": {
             "type": "array",
             "items": {
@@ -1798,6 +1805,19 @@
         }
       },
       "DrugProgramProfile": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The row's ID. Set by the CRM.",
+            "readOnly": true
+          }
+        },
+        "additionalProperties": {
+          "$ref": "#/components/schemas/FieldValue"
+        }
+      },
+      "ShipmentProfile": {
         "type": "object",
         "properties": {
           "name": {
