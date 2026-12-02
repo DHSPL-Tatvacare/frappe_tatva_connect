@@ -26,14 +26,12 @@ _NO_JOIN_SOURCES = (field_value.PARENT, TASK)  # sql_source values answered off 
 def _section_rows(doctype):
 	"""A section doctype's rows keyed by section_key — the ONE row that owns a section's table, row key and answer column."""
 	def build():
-		return {
-			r.name: r
-			for r in frappe.get_all(
-				doctype,
-				fields=["name", "title", "target_doctype", "child_table_field", "is_multi_row", "row_key_field",
-				        "is_key_value", "value_field"],
-			)
-		}
+		fields = ["name", "title", "target_doctype", "child_table_field", "is_multi_row", "row_key_field",
+		          "is_key_value", "value_field"]
+		# Only the lead's sections declare `reads_whole_row` (Shipment); a task section is always read per column.
+		if frappe.get_meta(doctype).has_field("reads_whole_row"):
+			fields.append("reads_whole_row")
+		return {r.name: r for r in frappe.get_all(doctype, fields=fields)}
 
 	return entitlement.request_cache("tatva_connect:smartview_sections", doctype, build)
 
@@ -67,6 +65,7 @@ def _lead_catalog():
 				r.filterable, r.sortable, r.fieldtype, r.options = 0, 0, "Small Text", ""
 			r.row_key_field = section.row_key_field or ""  # the field a multi-row child is ordered by; blank -> creation
 			r.is_multi_row = section.is_multi_row  # with `row_key_field`, `multirow.has_ordering` reads the row as a section
+			r.reads_whole_row = section.reads_whole_row  # `multirow.reading` takes the newest row whole, as the Data tab does
 			r.value_field = section.value_field or ""  # the column a key-value row's answer is read from
 			r.target_doctype = section.target_doctype
 			r.section_title = section.title  # composed into the flat picker/grid label; the Data tab reads the plain label under its own section header

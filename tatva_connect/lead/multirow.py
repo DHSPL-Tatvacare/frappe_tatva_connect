@@ -17,6 +17,10 @@ TWO questions are asked of that order and they are NOT the same question:
   * `current_for_section` — what the section currently SAYS: per column, the value from the newest row
     that HAS one. A read needs a value.
 
+A section that declares `reads_whole_row` (Shipment) answers the second question with the latest row WHOLE:
+its rows are records, not observations, and a cell borrowed from another row describes something that
+never happened. See `reads_whole_row`.
+
 They differ because a blank cell means "the form that wrote this row never asked", not "the answer is
 empty" — rows on one section are written by different forms. Reading only the latest row therefore showed
 a hole where the lead had an answer, while `detail.empty_everywhere` said the very same field was not
@@ -176,9 +180,20 @@ def reading(rows, section):
 	"""`current_for_section` over rows already in hand (table order), for a reader holding many parents' rows at once."""
 	if not rows:
 		return None
-	if has_ordering(section):
-		return current_values(rows, section.get("row_key_field"), section.get("target_doctype"))
-	return frappe._dict(_cells(rows[0]))
+	if not has_ordering(section):
+		return frappe._dict(_cells(rows[0]))
+	if reads_whole_row(section):
+		return frappe._dict(_cells(latest_child_row(rows, section.get("row_key_field"))))
+	return current_values(rows, section.get("row_key_field"), section.get("target_doctype"))
+
+
+def reads_whole_row(section):
+	"""Does this section read its newest row WHOLE instead of per column? Declared on the section
+	(`reads_whole_row`), for rows whose cells only mean something together: one row is one shipment, and a
+	newer order with no AWB yet must show no AWB, not the older parcel's. Every other section keeps the
+	per-column fallback, where a blank cell means "this form never asked". The SQL window
+	(`ranking`) already picks one whole row, so on these sections the Python and SQL readings are identical."""
+	return bool(section.get("reads_whole_row"))
 
 
 def ranking(section):
