@@ -17,6 +17,7 @@
   "row_section",
   "is_multi_row",
   "row_key_field",
+  "reads_whole_row",
   "is_key_value",
   "value_field",
   "label_field",
@@ -86,6 +87,14 @@
    "description": "The field that identifies one row, such as report date. Required when the section is multi-row."
   },
   {
+   "default": "0",
+   "depends_on": "is_multi_row",
+   "description": "Show the newest row as a whole instead of taking each column from the newest row that has it. Use when a row only makes sense together, such as a shipment, where an older order's tracking number must not appear beside a newer order.",
+   "fieldname": "reads_whole_row",
+   "fieldtype": "Check",
+   "label": "Reads Whole Row"
+  },
+  {
    "fieldname": "is_key_value",
    "fieldtype": "Check",
    "label": "Is Key Value",
@@ -115,7 +124,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-13 20:52:06.767561",
+ "modified": "2026-12-02 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Partner API",
  "name": "CRM Lead Section",

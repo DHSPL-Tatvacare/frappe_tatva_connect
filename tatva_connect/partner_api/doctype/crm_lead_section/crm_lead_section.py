@@ -113,6 +113,7 @@ def section_for_child(value):
 class CRMLeadSection(Document):
 	def validate(self):
 		self._multi_row_needs_a_row_key()
+		self._whole_row_is_multi_row()
 		self._key_value_needs_an_address_and_a_value()
 		self._key_value_is_not_multi_row()
 		if not self.target_doctype:
@@ -158,6 +159,13 @@ class CRMLeadSection(Document):
 			frappe.throw(
 				frappe._("A multi-row section needs a Row Key Field: without one no row has an address, so every write lands on the same row."),
 				title=frappe._("Row Key Field required"),
+			)
+
+	def _whole_row_is_multi_row(self):
+		if self.reads_whole_row and not self.is_multi_row:
+			frappe.throw(
+				frappe._("Reads Whole Row only applies to a multi-row section: a section with one row already reads that row whole."),
+				title=frappe._("Reads Whole Row needs Multi Row"),
 			)
 
 	def _child_table_reaches_the_target(self):

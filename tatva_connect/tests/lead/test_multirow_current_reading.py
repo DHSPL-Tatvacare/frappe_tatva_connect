@@ -235,3 +235,50 @@ class TestANewObservationRowIsBornComplete(FrappeTestCase):
 		gate is unchanged by this work; the real-document paths are exercised by `test_section_history`."""
 		self.assertFalse(field_value.keeps_many_rows(frappe.get_cached_doc("CRM Lead Section", "lead")))
 		self.assertTrue(field_value.keeps_many_rows(self.section))
+
+
+class TestWholeRowSection(FrappeTestCase):
+	"""Shipment reads its newest row WHOLE (`reads_whole_row`). One row is one parcel: a newer medicine order
+	with no AWB must show no AWB, never the older welcome kit's AWB, courier and delivered date beside its own
+	type and status — that reading described a parcel that never existed."""
+
+	SHIP = frappe._dict(is_multi_row=1, row_key_field="order_key", reads_whole_row=1,
+	                    target_doctype="CRM Shipment Profile")
+
+	def _ship_rows(self):
+		return [
+			_row(order_key="2026-11-20 10:00:00 | kit", idx=1, name="a", order_type="Welcome Kit",
+			     order_status="Delivered", awb_number="7D147000754", delivery_partner="DTDC",
+			     delivered_at="2026-11-24 12:00:00"),
+			_row(order_key="2026-12-01 09:00:00 | dose", idx=2, name="b", order_type="Medicines",
+			     order_status="Confirmed", awb_number=None, delivery_partner="", delivered_at=None),
+		]
+
+	def test_the_newest_order_is_read_whole(self):
+		current = multirow.reading(self._ship_rows(), self.SHIP)
+		self.assertEqual(current.order_type, "Medicines")
+		self.assertEqual(current.order_status, "Confirmed")
+		self.assertTrue(multirow.is_blank(current.awb_number), "the kit's AWB must not leak onto the medicine order")
+		self.assertTrue(multirow.is_blank(current.delivery_partner))
+		self.assertIsNone(current.delivered_at)
+
+	def test_newest_is_by_order_key_not_table_position(self):
+		rows = list(reversed(self._ship_rows()))
+		self.assertEqual(multirow.reading(rows, self.SHIP).order_type, "Medicines")
+
+	def test_without_the_flag_the_per_column_fallback_still_applies(self):
+		"""Every other multi-row section is unchanged: this is the reading Shipment used to get."""
+		per_column = frappe._dict(self.SHIP, reads_whole_row=0)
+		self.assertEqual(multirow.reading(self._ship_rows(), per_column).awb_number, "7D147000754")
+
+	def test_only_the_shipment_section_is_seeded_whole_row(self):
+		whole = set(frappe.get_all("CRM Lead Section", filters={"reads_whole_row": 1}, pluck="name"))
+		self.assertEqual(whole, {"ship"})
+
+	def test_the_smart_view_catalog_carries_the_flag(self):
+		"""Smart View's Python fill reads `multirow.reading(rows, catalog_row)`, so the catalog row must carry it."""
+		from tatva_connect.smartview import catalog
+		rows = [r for r in catalog._lead_catalog().values() if r.section == "ship"]
+		if not rows:
+			self.skipTest("no ship:* catalog rows on this site")
+		self.assertTrue(all(r.reads_whole_row for r in rows))
