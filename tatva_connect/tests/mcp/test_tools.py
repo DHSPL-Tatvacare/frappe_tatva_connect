@@ -6,7 +6,7 @@ import unittest
 
 import frappe
 
-from tatva_connect.mcp import ToolError, docs, partner_api, schema, settings
+from tatva_connect.mcp import ToolError, docs, partner_api, schema, settings, tools
 
 
 class TestHandbookTools(unittest.TestCase):
@@ -77,3 +77,12 @@ class TestSettings(unittest.TestCase):
 		on_form = {f.fieldname.removeprefix(settings.PREFIX): f.default for f in frappe.get_meta(settings.SETTINGS).fields
 		           if f.fieldtype == "Int" and f.fieldname.startswith(settings.PREFIX)}
 		self.assertEqual({k: str(v) for k, v in settings.DEFAULTS.items()}, {k: str(v) for k, v in on_form.items()})
+
+
+class TestStewardship(unittest.TestCase):
+	def test_the_acceptable_use_rules_open_the_manual_an_agent_reads_first(self):
+		manual = tools.instructions()
+		self.assertTrue(manual.startswith(tools.STEWARDSHIP))
+		for rule in ("browser console", "bench console", "Customize Form is banned in production", "database migration",
+		             "approval process", "System Manager", "blackmail", "Claude in Chrome", "never a webhook", "Smart Setup"):
+			self.assertIn(rule, manual)
