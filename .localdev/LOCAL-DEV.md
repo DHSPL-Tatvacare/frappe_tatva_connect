@@ -23,7 +23,7 @@ SITE=dev.localhost
 
 ## First time
 
-1. Clone both repos into one folder.
+1. Clone the three repos into one folder.
 2. `cp .env.example .env` and set `DB_PASSWORD` and `ADMIN_PASSWORD`. Leave the repo paths blank when the repos sit side by side.
 3. Build the image (below).
 4. `./first-boot.sh`. It writes the config, creates the site, installs the nine apps, migrates, builds both bundles and starts every service. Re-running it is safe.
