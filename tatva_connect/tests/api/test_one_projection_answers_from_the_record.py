@@ -31,9 +31,9 @@ VERTICAL, GROUP = "Goodflip-Care", "Anaya"
 
 _LAB = "custom_lab_profile"
 _LAB_KEY = "report_date"
-# The domain field that is still OUTPUT_ONLY. Stage used to stand here; it is now an ordinary
-# catalog field a contract may tick, so the rule is pinned on the one field that still holds it.
-_OUTPUT_ONLY = "lead_owner"
+# A field that is still OUTPUT_ONLY. Stage, then lead_owner, stood here; both are now ordinary
+# catalog fields a contract may tick, so the rule is pinned on Frappe's own audit stamp.
+_OUTPUT_ONLY = "owner"
 
 
 class ProjectionCase(unittest.TestCase):
@@ -173,6 +173,35 @@ class TestOutputOnlyIsReadableNotInvisible(ProjectionCase):
 			doubled = self.read(created["name"])
 		self.assertEqual(set(doubled), set(straight))
 		self.assertEqual(doubled, straight)
+
+
+class TestAPartnerMayHandALeadOnlyToSomeoneItsLineEntitles(ProjectionCase):
+	"""`lead_owner` is sendable, held to the rule a workflow assignment is: an enabled user the grain entitles."""
+
+	def setUp(self):
+		super().setUp()
+		if "lead_owner" not in partner._caller_fields()[3]:
+			self.skipTest("lead:lead_owner is not catalogued on this bench")
+
+	def update_owner(self, name, owner):
+		frappe.local.response = frappe._dict()
+		frappe.form_dict = frappe._dict({"name": name, "lead_owner": owner})
+		partner.lead_update()
+		return frappe.local.response
+
+	def test_an_entitled_owner_is_set(self):
+		created = self.create(mobile_no="+919812300410")
+		self.update_owner(created["name"], "Administrator")
+		self.assertEqual(frappe.db.get_value("CRM Lead", created["name"], "lead_owner"), "Administrator")
+
+	def test_an_owner_the_line_does_not_entitle_is_refused(self):
+		created = self.create(mobile_no="+919812300411")
+		outsider = frappe.get_doc({"doctype": "User", "email": "zz-owner-outsider@example.test",
+		                           "first_name": "Outsider", "send_welcome_email": 0}).insert(ignore_permissions=True)
+		response = self.update_owner(created["name"], outsider.name)
+		self.assertEqual(response["error"]["code"], "validation_error")
+		self.assertEqual(response["error"].get("fields"), ["lead_owner"])
+		self.assertNotEqual(frappe.db.get_value("CRM Lead", created["name"], "lead_owner"), outsider.name)
 
 
 if __name__ == "__main__":

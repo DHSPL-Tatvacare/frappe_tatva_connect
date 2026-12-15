@@ -165,13 +165,13 @@ def stamp_external_id(doctype, name, external_id):
 	frappe.db.set_value(doctype, name, EXTERNAL_ID_FIELD, external_id, update_modified=False)
 
 # Field behavior (Google AIP-203). The one reserved set every partner endpoint shares: a partner
-# may never send these (Frappe sets the audit and identity stamps, the Assignment Rule sets the
-# owner). OUTPUT_ONLY means discoverable in a schema but ignored on write. Sourced from Frappe's
-# own field lists so new standard fields are covered automatically, plus the domain field lead_owner.
-# custom_substage is NOT here: stage is a business fact a partner system owns as much as the CRM does, so it is an ordinary catalog field — a contract that ticks it may send it, one that does not cannot.
+# may never send these (Frappe sets the audit and identity stamps). OUTPUT_ONLY means discoverable in
+# a schema but ignored on write. Sourced from Frappe's own field lists so new standard fields are
+# covered automatically.
+# custom_substage and lead_owner are NOT here: each is an ordinary catalog field — a contract that ticks it may send it, one that does not cannot (an owner must be an enabled user the lead's grain entitles).
 RESERVED_FIELDS = frozenset(default_fields) | frozenset(optional_fields) | frozenset(
 	child_table_fields
-) | {"lead_owner"}
+)
 
 BEHAVIOR_REQUIRED = "REQUIRED"
 BEHAVIOR_OPTIONAL = "OPTIONAL"

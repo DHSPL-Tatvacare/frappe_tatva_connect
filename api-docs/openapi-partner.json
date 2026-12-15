@@ -114,8 +114,7 @@
           "lead_owner": {
             "type": "string",
             "format": "email",
-            "description": "Set by the CRM when it assigns the lead. A value you send is ignored.",
-            "readOnly": true
+            "description": "The CRM user who owns the lead. You may send it only if your contract grants `lead_owner` (check `lead_schema`). It must be an enabled user who can see leads in the lead's line, or the request is refused with `validation_error`."
           },
           "lost_reason": {
             "type": "string",

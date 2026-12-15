@@ -248,9 +248,9 @@ class TestStageIsPartnerWritable(unittest.TestCase):
 	"""Stage is a business fact a partner system owns as much as the CRM does, so `custom_substage` is an
 	ORDINARY catalog field: a contract that ticks it may send it, one that does not cannot.
 
-	It used to sit in RESERVED_FIELDS beside `lead_owner`, which made it unsendable by everyone however
-	the operator configured the contract. `lead_owner` stays there — the Assignment Rule owns it — and
-	that is what these assert apart."""
+	It used to sit in RESERVED_FIELDS, which made it unsendable by everyone however the operator
+	configured the contract. `lead_owner` has left the same way; Frappe's own `owner` stays, and that is
+	what these assert apart."""
 
 	def test_custom_substage_is_not_reserved(self):
 		self.assertNotIn("custom_substage", _base.RESERVED_FIELDS)
@@ -262,10 +262,13 @@ class TestStageIsPartnerWritable(unittest.TestCase):
 		d = _base.field_descriptor("custom_substage", "Lead Stage", "Link", required=True)
 		self.assertNotEqual(d["behavior"], _base.BEHAVIOR_OUTPUT_ONLY)
 
-	def test_lead_owner_the_precedent_is_still_reserved(self):
-		"""Removing one field from the set must not empty it: assignment is still nobody's to send."""
-		self.assertIn("lead_owner", _base.RESERVED_FIELDS)
-		self.assertFalse(_base.is_writable("lead_owner"))
+	def test_lead_owner_is_writable(self):
+		self.assertTrue(_base.is_writable("lead_owner"))
+
+	def test_the_audit_owner_is_still_reserved(self):
+		"""Removing fields from the set must not empty it: who created a record is still nobody's to send."""
+		self.assertIn("owner", _base.RESERVED_FIELDS)
+		self.assertFalse(_base.is_writable("owner"))
 
 	def test_no_docfield_flag_is_touched(self):
 		# Unchanged claim: this was an API-layer concept both before and after, so reps are unaffected either way.

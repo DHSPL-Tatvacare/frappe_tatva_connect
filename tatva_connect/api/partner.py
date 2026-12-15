@@ -75,7 +75,7 @@ from tatva_connect.api._base import (
 	throw_field,
 	validate_external_id,
 )
-from tatva_connect.lead import keyvalue, leads, multi_value
+from tatva_connect.lead import assignment, keyvalue, leads, multi_value
 from tatva_connect.partner_api.doctype.crm_lead_section import crm_lead_section
 from tatva_connect.taxonomy import labels
 from tatva_connect.utils import date_value
@@ -724,6 +724,23 @@ def _ensure_lead_source(parent):
 		pass  # a concurrent create won the race; the row is what we wanted either way
 
 
+def _check_owner(doc, parent):
+	"""A partner hands a lead only to an enabled user its grain entitles — the rule a workflow is held to."""
+	owner = parent.get("lead_owner")
+	if not owner:
+		return
+	why = None
+	if not frappe.db.get_value("User", owner, "enabled"):
+		why = _("`lead_owner` must be an enabled CRM user; {0} is not.").format(owner)
+	else:
+		try:
+			assignment.assert_entitled(owner, (doc.custom_vertical, doc.custom_group, doc.custom_current_program))
+		except PermissionError:  # surfaced: the refusal below names the field
+			why = _("`lead_owner` {0} may not see leads in this line, so cannot own this one.").format(owner)
+	if why:
+		throw_field(why, ["lead_owner"])
+
+
 def _force_routing(doc, mp):
 	"""Stamp the partner's fixed routing — they can never set or change it."""
 	if mp.source:
@@ -1020,6 +1037,7 @@ def _upsert_one(item, mp, is_sysmgr, parent_fields, child_allow, allowed_program
 		_force_routing(doc, mp)
 	if open_program:
 		doc.custom_current_program = program
+	_check_owner(doc, parent)
 
 	# The lookup above and dedup_guard's are both non-locking reads, so two concurrent creates for one
 	# patient miss both and reach here. The UNIQUE index is the real gate; when it fires the other
@@ -1053,6 +1071,7 @@ def _merge_onto(name, parent, children, mp, program, open_program, item):
 		_force_routing(doc, mp)
 	if open_program and program:
 		doc.custom_current_program = program
+	_check_owner(doc, parent)
 	doc.save(ignore_permissions=True)  # authz-ok: tier-b — gated by _resolve_caller + the grain filter, before the save
 	_stamp_label(doc, item)
 	return doc, "updated"
@@ -1097,6 +1116,7 @@ def _update_one(name, item, mp, is_sysmgr, parent_fields, child_allow, allowed_p
 		_force_routing(doc, mp)
 	if open_program and program:
 		doc.custom_current_program = program
+	_check_owner(doc, parent)
 	doc.save(ignore_permissions=True)  # authz-ok: tier-b — gated by _resolve_caller + the grain filter, before the save
 	_stamp_label(doc, item)
 	return doc, "updated"
