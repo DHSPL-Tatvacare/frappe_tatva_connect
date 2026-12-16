@@ -1,8 +1,15 @@
-// Desk Client Script — Facebook Lead Form list: discover newly published forms from where you look for one.
+// Desk Client Script — Facebook Lead Form list: discover newly published forms, and badge each with its Meta status.
 
 (() => {
 	const settings = frappe.listview_settings["Facebook Lead Form"] || {};
 	const upstream_onload = settings.onload;
+
+	settings.add_fields = [...(settings.add_fields || []), "meta_status"];
+	settings.get_indicator = (doc) => {
+		if (!doc.meta_status) return [__("Not checked"), "gray", "meta_status,is,not set"];
+		const color = { Active: "green", Draft: "orange" }[doc.meta_status] || "gray";
+		return [__(doc.meta_status), color, `meta_status,=,${doc.meta_status}`];
+	};
 
 	settings.onload = function (listview) {
 		// Extended, never replaced: assigning over the object drops whatever the doctype already ships.

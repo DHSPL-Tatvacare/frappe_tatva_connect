@@ -77,6 +77,32 @@ class TestFormRefresh(FrappeTestCase):
 		finally:
 			frappe.delete_doc("Facebook Lead Form", duplicate, force=True, ignore_permissions=True)
 
+	def test_meta_status_and_lead_count_follow_the_listing_without_touching_modified(self):
+		"""Through discovery's own door: a held form and its source take Meta's new status, an unchanged pass
+		writes nothing, and the form's `modified` stays the operator's."""
+		def listing(status, leads):
+			form = {"id": FORM, "name": "ZZ Form", "questions": [], "status": status, "leads_count": leads}
+			with patch.object(discovery, "graph_get", return_value={"data": [form]}):
+				return discovery._fetch_and_store_forms(PAGE, "zz-token", frappe.get_doc("CRM Facebook App", ensure_app()))
+
+		def held():
+			return frappe.db.get_value("Facebook Lead Form", FORM, ["meta_status", "meta_leads_count"])
+
+		listing("ACTIVE", 7)
+		self.assertEqual(held(), ("Active", 7))
+		source = frappe.get_doc({
+			"doctype": "Lead Sync Source", "facebook_app": ensure_app(), "name": "zz-refresh-source", "type": "Facebook",
+			"facebook_lead_form": FORM, "background_sync_frequency": "Daily", "enabled": 0,
+		}).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "Lead Sync Source", source.name, force=True, ignore_permissions=True)
+		modified = frappe.db.get_value("Facebook Lead Form", FORM, "modified")
+
+		forms = listing("ARCHIVED", 9)
+		self.assertEqual(held(), ("Archived", 9))
+		self.assertEqual(frappe.db.get_value("Lead Sync Source", source.name, "meta_status"), "Archived")
+		self.assertEqual(frappe.db.get_value("Facebook Lead Form", FORM, "modified"), modified)
+		self.assertFalse(discovery.store_meta_state(PAGE, forms), "an unchanged listing must write nothing")
+
 	def test_a_key_mapped_differently_on_two_siblings_carries_nothing(self):
 		"""Two sibling forms disagreeing about a key identifies nothing, so the copy shows it unmapped —
 		a state the operator can see and correct — rather than inheriting one of the two decisions."""

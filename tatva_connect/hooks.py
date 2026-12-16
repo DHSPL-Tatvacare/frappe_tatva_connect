@@ -891,6 +891,10 @@ fixtures = [
 		"Facebook Page-facebook_app",
 		# The app a form's Page is read through, fetched from the Page, so a list of several apps' forms can be told apart.
 		"Facebook Lead Form-facebook_app",
+		# What Meta says about the form, written only by discovery.store_meta_state; the source carries its form's status.
+		"Facebook Lead Form-meta_status",
+		"Facebook Lead Form-meta_leads_count",
+		"Lead Sync Source-meta_status",
 		# What a SKU includes, so a plan's services are a property of the product and not typed per sale.
 		"CRM Product-custom_diet_services",
 		"CRM Product-custom_physio_services",
@@ -1020,6 +1024,8 @@ fixtures = [
 		"Failed Lead Sync Log-type-options",
 		# Upstream defaults enabled to 1; every automation surface here ships dormant and the operator turns it on.
 		"Lead Sync Source-enabled-default",
+		# When a source last brought a lead, so a quiet one stands out in the list.
+		"Lead Sync Source-last_synced_at-in_list_view",
 		# Scoping fix: exclude the secondary (history) Link fields from User Permission matching so a scoped user is filtered by the CURRENT field only (else blank/different history HIDES valid in-scope leads).
 		"CRM Lead-custom_previous_program-ignore_user_permissions",
 		"CRM Lead-custom_origin_vertical-ignore_user_permissions",

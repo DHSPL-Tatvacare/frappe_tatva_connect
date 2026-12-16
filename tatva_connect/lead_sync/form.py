@@ -38,6 +38,18 @@ class TatvaFacebookLeadForm(FacebookLeadForm):
 		"""True when discovery wrote this, rather than an operator saving the form."""
 		return bool(self.flags.get(DISCOVERY_FLAG))
 
+	def onload(self):
+		"""Whether a source reads this form, and its newest lead: sent with the document, so the form makes no extra call."""
+		if not frappe.has_permission("Lead Sync Source"):
+			return
+		sources = frappe.get_list(
+			"Lead Sync Source", filters={"facebook_lead_form": self.name}, fields=["enabled", "last_synced_at"]
+		)
+		self.set_onload("lead_sync", {
+			"syncing": any(s.enabled for s in sources),
+			"last_lead": max((s.last_synced_at for s in sources if s.last_synced_at), default=None),
+		})
+
 	def check_mandatory_crm_fields_mapped(self):
 		"""Identity, in KEY space. Upstream compares bare fieldnames ("first_name") against this column, which holds catalog field_keys ("lead:first_name") — so it can never match and throws on every edit. What ingestion actually requires is the dedup key."""
 		if self.is_new() or self.is_mirror_write():

@@ -5,11 +5,11 @@ A new id is the ONLY drift there is. A form's questions cannot change under it: 
 operation for a leadgen form, and a published form cannot be edited in Ads Manager either. So the two
 checks here both ask about ids — is the configured one still live, and is there a live one nobody crawls.
 
-Read only: it lists, it never stores a form and never touches a lead.
+It never stores a form and never touches a lead; the listing it already paid for also refreshes each form's Meta status and lead count.
 """
 import frappe
 
-from tatva_connect.lead_sync.discovery import list_forms
+from tatva_connect.lead_sync.discovery import list_forms, store_meta_state
 from tatva_connect.lead_sync.graph import redact_tokens
 from tatva_connect.lead_sync.token import app_for, page_of_form
 
@@ -29,6 +29,8 @@ def report_form_drift(source) -> bool:
 		live_forms = list_forms(page, token, app_for(source))
 		if not live_forms:
 			return False
+		if store_meta_state(page, live_forms):
+			frappe.db.commit()  # the crawl rolls back on failure, and this is not the crawl's to lose
 		live = {f.get("id") for f in live_forms}
 		if source.facebook_lead_form not in live:
 			_log_missing(source, live)

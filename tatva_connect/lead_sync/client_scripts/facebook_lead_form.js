@@ -3,6 +3,7 @@
 frappe.ui.form.on('Facebook Lead Form', {
   refresh(frm) {
     tatva_fb_cache_mappable_fields(frm);
+    tatva_fb_show_sync_state(frm);
     if (!frm.is_new()) frm.add_custom_button(__('Validate from Meta'), () => tatva_fb_ask_window(frm));
   },
 
@@ -40,6 +41,24 @@ frappe.ui.form.on('Facebook Lead Form', {
     });
   },
 });
+
+// Are we reading this form, when did it last bring a lead, and what does Meta hold; a warning only where the two disagree.
+function tatva_fb_show_sync_state(frm) {
+  const sync = frm.doc.__onload && frm.doc.__onload.lead_sync;
+  if (frm.is_new() || !sync) return;
+  const { meta_status: status, meta_leads_count: leads } = frm.doc;
+  const count = format_number(leads || 0, null, 0);
+
+  frm.dashboard.add_indicator(sync.syncing ? __('Syncing') : __('Not syncing'), sync.syncing ? 'green' : 'gray');
+  if (sync.last_lead) frm.dashboard.add_indicator(__('Last lead: {0}', [frappe.datetime.prettyDate(sync.last_lead)]), 'blue');
+  if (status) frm.dashboard.add_indicator(__('{0} leads at Meta', [count]), leads ? 'blue' : 'gray');
+
+  if (sync.syncing && ['Archived', 'Deleted'].includes(status)) {
+    frm.dashboard.set_headline_alert(__('{0} on Meta, but a source is still syncing it.', [__(status)]), 'orange');
+  } else if (!sync.syncing && status === 'Active' && leads) {
+    frm.dashboard.set_headline_alert(__('Meta has {0} leads on this form and no source is syncing it.', [count]), 'orange');
+  }
+}
 
 // One freeze owns the whole wait, and never for ever: a lost socket must not strand the screen.
 function tatva_fb_wait(frm, queued) {

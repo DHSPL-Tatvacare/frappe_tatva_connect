@@ -817,6 +817,22 @@
  },
  {
   "default_value": null,
+  "doc_type": "Lead Sync Source",
+  "docstatus": 0,
+  "doctype": "Property Setter",
+  "doctype_or_field": "DocField",
+  "field_name": "last_synced_at",
+  "is_system_generated": 1,
+  "modified": "2026-12-16 18:00:00.000000",
+  "module": null,
+  "name": "Lead Sync Source-last_synced_at-in_list_view",
+  "property": "in_list_view",
+  "property_type": "Check",
+  "row_name": null,
+  "value": "1"
+ },
+ {
+  "default_value": null,
   "doc_type": "Notification Settings",
   "docstatus": 0,
   "doctype": "Property Setter",

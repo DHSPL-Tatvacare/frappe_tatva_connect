@@ -5,6 +5,7 @@ minted from whichever user token was current and a re-pasted credential has to r
 written once and never again: Meta's API has no update operation for a leadgen form, and a published form
 cannot be edited in Ads Manager either — an edit is a duplicate, and a duplicate is a new id."""
 import frappe
+from frappe.utils import cint
 
 from tatva_connect.lead_sync.form import DISCOVERY_FLAG
 from tatva_connect.lead_sync.graph import graph_get, redact_tokens
@@ -92,13 +93,13 @@ def _upsert_page(page: dict, account_details: dict, app) -> None:
 
 
 def list_forms(page_id: str, page_access_token: str, app) -> list[dict]:
-	"""The live lead forms Facebook reports for a Page — READ ONLY, stores nothing. One lister, two callers: discovery (which then stores) and the crawl's drift check.
+	"""The live lead forms Facebook reports for a Page — READ ONLY, stores nothing. One lister, two callers: discovery and the crawl's daily drift check, which both hand it to `store_meta_state`.
 	`questions` already carries each question's `options`; the choice list is Facebook's own and is never retyped.
 	`tracking_parameters` is a separate field on the form and rides with every lead in the same `field_data`."""
 	return graph_get(
 		f"lead form listing for page {page_id}",
 		app.api_url(f"/{page_id}/leadgen_forms"),
-		{"fields": "id,name,questions{id,key,label,type,options},tracking_parameters", "limit": 15000},
+		{"fields": "id,name,status,leads_count,questions{id,key,label,type,options},tracking_parameters", "limit": 15000},
 		page_access_token,
 	).get("data", [])
 
@@ -107,7 +108,42 @@ def _fetch_and_store_forms(page_id: str, page_access_token: str, app) -> list[di
 	forms = list_forms(page_id, page_access_token, app)
 	for form in forms:
 		upsert_lead_form(form, page_id)
+	store_meta_state(page_id, forms)
 	return forms
+
+
+def store_meta_state(page_id: str, forms: list[dict]) -> bool:
+	"""THE writer of Meta's status and lead count, from a listing already fetched; True when anything changed.
+	Only rows that differ are written, never through a save, so `modified` stays the operator's."""
+	statuses = (frappe.get_meta("Facebook Lead Form").get_field("meta_status").options or "").split("\n")
+	held = {
+		row.name: row
+		for row in frappe.get_all(
+			"Facebook Lead Form", filters={"page": page_id}, fields=["name", "meta_status", "meta_leads_count"]
+		)
+	}
+	changed = {}
+	for form in forms:
+		row = held.get(form["id"])
+		if not row or not form.get("status"):
+			continue
+		status, leads = form["status"].title(), cint(form.get("leads_count"))
+		status = status if status in statuses else ""
+		if (status, leads) != (row.meta_status or "", row.meta_leads_count):
+			changed[row.name] = {"meta_status": status, "meta_leads_count": leads}
+	if not changed:
+		return False
+	frappe.db.bulk_update("Facebook Lead Form", changed, update_modified=False)
+	# `fetch_from` fills a source's copy only on the source's own save, so a change is carried across here.
+	sources = frappe.get_all(
+		"Lead Sync Source", filters={"facebook_lead_form": ("in", list(changed))}, fields=["name", "facebook_lead_form"]
+	)
+	frappe.db.bulk_update(
+		"Lead Sync Source",
+		{s.name: {"meta_status": changed[s.facebook_lead_form]["meta_status"]} for s in sources},
+		update_modified=False,
+	)
+	return True
 
 
 def upsert_lead_form(form: dict, page_id: str) -> None:
