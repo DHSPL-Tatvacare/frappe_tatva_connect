@@ -20,8 +20,8 @@ THREE CATEGORIES OF HOOK, and only the third one is wrapped:
 Every `validate` / `before_validate` hook in `hooks.py` is a gate or a derive. This decorator goes on
 propagate hooks and nowhere else.
 
-WHY A SAVEPOINT AND NOT A BARE `try/except`. If the failure came from the database — a deadlock, a
-duplicate key, a truncated column — the transaction is ALREADY poisoned: every statement after it errors
+WHY A SAVEPOINT AND NOT A BARE `try/except`. If the failure came from the database — a duplicate key,
+a truncated column — the transaction is ALREADY poisoned: every statement after it errors
 with "current transaction is aborted", so swallowing the exception only moves the crash to the next
 write, which is the rep's save. A savepoint is the only construct that undoes the hook's half-written
 work and leaves the outer save intact. `automation/sends.py` proved this exact shape for exactly this
@@ -44,6 +44,9 @@ SILENCE IS THE RISK. Every swallow writes an Error Log row naming the hook, the 
 And a `frappe.ValidationError` or `frappe.PermissionError` is NEVER swallowed: a business refusal
 surfacing from a propagate hook means the hook is mis-classified, and hiding it would turn a
 mis-classification into a silent data problem.
+
+NOR IS A DEADLOCK. The database has already thrown the whole transaction away, the savepoint and the save
+with it, so there is nothing left to protect and swallowing it would report a record that was never written.
 
 WHY THE RE-ENTRANCY FLAG. `frappe.log_error` INSERTS an Error Log document, and a document insert fires
 `doc_events["*"]` — the same wildcard several of these hooks ride. So a wildcard hook that fails would
@@ -115,8 +118,10 @@ def _must_surface(exception) -> bool:
 	deleted underneath us, `TimestampMismatchError` on a concurrent edit, `UniqueValidationError` on an
 	index the hook re-ran into. Those are the accidents this decorator exists to absorb, and re-raising
 	them would leave the disaster shape fully intact for its most common causes.
+
+	A deadlock surfaces because the save is already gone; a lock timeout does not, as it undoes one statement only.
 	"""
-	return isinstance(exception, frappe.PermissionError) or type(exception) is frappe.ValidationError
+	return isinstance(exception, (frappe.PermissionError, frappe.QueryDeadlockError)) or type(exception) is frappe.ValidationError
 
 
 def _undo_and_log(save_point, fn, doc):

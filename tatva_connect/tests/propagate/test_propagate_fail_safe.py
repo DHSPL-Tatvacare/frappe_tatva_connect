@@ -207,6 +207,20 @@ class TestARealSaveSurvivesAFailingPropagateHook(FrappeTestCase):
 		):
 			self._rename("ZZ Never Saved")
 
+	def test_a_deadlock_under_a_hook_tells_the_rep_the_save_was_lost(self):
+		"""MariaDB has already rolled the whole save back, so swallowing it answered success for an edit that was never written."""
+		with (
+			patch("tatva_connect.search.index._enqueue_reindex", side_effect=frappe.QueryDeadlockError(_BOOM)),
+			self.assertRaises(frappe.QueryDeadlockError),
+		):
+			self._rename("ZZ Lost To A Deadlock")
+
+	def test_a_lock_timeout_under_a_hook_still_keeps_the_save(self):
+		"""A timeout undoes its own statement only: the savepoint is there to go back to, and the edit stands."""
+		with patch("tatva_connect.search.index._enqueue_reindex", side_effect=frappe.QueryTimeoutError(_BOOM)):
+			self._rename("ZZ Kept After A Timeout")
+		self.assertEqual(frappe.db.get_value("CRM Lead", self.lead.name, "first_name"), "ZZ Kept After A Timeout")
+
 	# ---- after_insert: the activity timeline --------------------------------------------------
 	def _note(self):
 		return frappe.get_doc(
