@@ -10,7 +10,7 @@ import time
 import frappe
 
 from tatva_connect import automation
-from tatva_connect.utils import due_now, next_clock_at
+from tatva_connect.utils import due_now, next_clock_at, rollback
 from tatva_connect.workflow_engine import ENGINE_SWITCH, interpreter, thresholds
 
 JOURNEY_DT = interpreter.JOURNEY_DT
@@ -272,7 +272,7 @@ def drive_journey(name, skip_locked=False):
 		# An older run mid-step makes a booked Restart wait a pass; any failure from here on is the walk's to classify.
 		interpreter.advance(frappe.get_doc(JOURNEY_DT, name), ready=triggers.clear_to_start)
 	except Exception:
-		frappe.db.rollback()  # drop the claim and anything half-written; the row is still Parked for the next pass
+		rollback()  # drop the claim and anything half-written; the row is still Parked for the next pass
 		frappe.log_error(title="workflow: drive failed", message=f"journey={name} :: {frappe.get_traceback()}")
 	finally:
 		frappe.flags.in_workflow = False

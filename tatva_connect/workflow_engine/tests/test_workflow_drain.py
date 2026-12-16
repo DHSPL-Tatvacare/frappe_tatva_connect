@@ -172,6 +172,57 @@ class TestAParkIsNotFailedByItsBooking(_DrainCase):
 		self.assertTrue(frappe.db.exists("Error Log", {"method": "workflow: journey failed", "error": ["like", f"%journey={name}%"]}))
 
 
+class TestAFailedSegmentDropsOnlyItsOwnWebhooks(_DrainCase):
+	def setUp(self):
+		super().setUp()
+		self.token = frappe.generate_hash(length=10)
+		hook = frappe.get_doc({
+			"doctype": "Webhook", "__newname": f"drain-{self.token}", "webhook_doctype": "ToDo", "webhook_docevent": "after_insert",
+			"condition": f'"{self.token}" in (doc.description or "")', "request_url": "https://hook.example.invalid/x",
+			"request_method": "POST", "enabled": 1,
+		}).insert()
+		frappe.db.commit()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.delete_doc, "Webhook", hook.name, force=True)
+		self.addCleanup(frappe.db.delete, "ToDo", {"description": ["like", f"{self.token}%"]})
+
+	def _todo(self, words):
+		return frappe.get_doc({"doctype": "ToDo", "description": f"{self.token} {words}"}).insert()
+
+	def _breaks_after_queueing(self, *args, **kwargs):
+		self._todo("rolled back")
+		raise RuntimeError("a segment that fails after a webhook was queued")
+
+	def _webhooks_sent_after(self, fail):
+		"""Names the next save's webhooks, once `fail` has broken a segment in this same job."""
+		fail()
+		with patch("frappe.enqueue") as enqueued:
+			kept = self._todo("kept")
+			frappe.db.commit()
+		sent = [c.kwargs["doc"].name for c in enqueued.call_args_list if c.args and str(c.args[0]).endswith(".enqueue_webhook")]
+		return kept.name, sent
+
+	def test_a_node_that_fails_leaves_the_next_webhook_to_be_sent(self):
+		journey = fx.start_journey(self.workflow, self._lead(), "w1")
+
+		def fail():
+			with patch.object(interpreter, "_park", side_effect=self._breaks_after_queueing):
+				interpreter.advance(frappe.get_doc(fx.JOURNEY_DT, journey.name))
+
+		kept, sent = self._webhooks_sent_after(fail)
+		self.assertEqual(sent, [kept], "a failed node left a stale webhook queue, so nothing after it was sent")
+
+	def test_a_wake_that_fails_leaves_the_next_webhook_to_be_sent(self):
+		name = self._parked(-1)
+
+		def fail():
+			with patch.object(interpreter, "advance", side_effect=self._breaks_after_queueing):
+				wakeups.drive_journey(name)
+
+		kept, sent = self._webhooks_sent_after(fail)
+		self.assertEqual(sent, [kept], "a failed wake left a stale webhook queue, so nothing after it was sent")
+
+
 class TestAPassWakesDueJourneys(_DrainCase):
 	def test_a_due_journey_wakes(self):
 		name = self._parked(-1)

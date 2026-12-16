@@ -10,7 +10,7 @@ from frappe.utils.data import evaluate_filters
 
 from tatva_connect import automation
 from tatva_connect.notifications import batch
-from tatva_connect.utils import book_drain, hold_drain, read_committed, release_drain
+from tatva_connect.utils import book_drain, hold_drain, read_committed, release_drain, rollback
 from tatva_connect.workflow_engine import ENGINE_SWITCH, as_system
 
 LEAD, TASK, CALL_LOG = "CRM Lead", "CRM Task", "CRM Call Log"
@@ -281,7 +281,7 @@ def reassign_due():
 			reassign_if_untouched(journey)
 			frappe.db.commit()
 		except Exception:
-			frappe.db.rollback()
+			rollback()
 			frappe.log_error(title="routing: reassign check failed", reference_doctype=interpreter.JOURNEY_DT, reference_name=journey)
 
 

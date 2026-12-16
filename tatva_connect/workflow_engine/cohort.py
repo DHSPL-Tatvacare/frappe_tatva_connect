@@ -18,7 +18,7 @@ from frappe.utils import cint, get_datetime, get_time, getdate, now_datetime
 
 from tatva_connect.notifications import batch
 from tatva_connect.taxonomy import grain
-from tatva_connect.utils import due_now, next_clock_at
+from tatva_connect.utils import due_now, next_clock_at, rollback
 from tatva_connect.workflow_engine import registry, thresholds
 
 _WORKFLOW_DT = "CRM Workflow"
@@ -309,7 +309,7 @@ def start_due(limit, until, renew):
 			taken += _walk(name, limit - taken, until, renew)
 		except Exception:
 			# One cohort's failure is not the pass's: its cursor holds, and the next pass retries it.
-			frappe.db.rollback()
+			rollback()
 			frappe.log_error(title="cohort walk: a batch failed", message=f"workflow={name}\n{frappe.get_traceback()}")
 	return taken
 
@@ -431,7 +431,7 @@ def _start_one(workflow_name, version, lead):
 		triggers.start_journey(workflow_name, version, lead)
 	except Exception:
 		# One lead's failure is not the cohort's: recorded, and the walk goes on.
-		frappe.db.rollback()
+		rollback()
 		frappe.log_error(title="cohort walk: a lead failed to start",
 		                 message=f"workflow={workflow_name} lead={lead}\n{frappe.get_traceback()}")
 

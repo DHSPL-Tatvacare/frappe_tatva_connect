@@ -281,7 +281,7 @@ def _walk(journey, ready=None):
 				steps.clear()
 			journey.current_node = nxt
 	except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):  # real lock-wait / deadlock — TRANSIENT (F4)
-		frappe.db.rollback()  # back to the last durable suspend
+		utils.rollback()  # back to the last durable suspend
 		if (journey.retry_count or 0) < MAX_RETRIES:
 			_bump_retry(journey)  # leave it at its last durable state; the reconciler re-drives
 		else:
@@ -289,7 +289,7 @@ def _walk(journey, ready=None):
 			frappe.db.commit()
 		return journey
 	except Exception as e:  # bad config / bad expr — PERMANENT (F4)
-		frappe.db.rollback()
+		utils.rollback()
 		frappe.log_error(title="workflow: journey failed", message=f"journey={journey.name} :: {frappe.get_traceback()}")
 		_fail(journey, str(e) or type(e).__name__, _type_of(nodes, journey.current_node))
 		frappe.db.commit()
