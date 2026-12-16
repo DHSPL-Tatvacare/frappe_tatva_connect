@@ -1357,6 +1357,8 @@ before_job = [
 # M2: a worker hydrates too (offload, imports, exports) — the same cleanup, or the bytes outlive the job.
 after_job = [
 	"tatva_connect.storage.file_override.discard_hydrated",
+	# frappe closes Chromium after a PDF but not after a screenshot, so a preview job left one running in the worker.
+	"tatva_connect.infrastructure.chromium.close_after_job",
 ]
 
 # User Data Protection
