@@ -5,6 +5,7 @@ from frappe.cache_manager import get_doctype_map
 from tatva_connect import automation, utils
 from tatva_connect.automation import rules
 from tatva_connect.propagate import fail_safe
+from tatva_connect.tasks.tasks import CANCELED_STATUS, DONE_STATUS
 from tatva_connect.tatva_connect.doctype.crm_workflow.crm_workflow import ARMED_STATE
 from tatva_connect.taxonomy import grain
 from tatva_connect.workflow_engine import ENGINE_SWITCH, as_system, interpreter, registry, versions
@@ -97,13 +98,8 @@ def on_lead_grain_changed(doc, method=None):
 		interpreter.stop_for_subject(doc.doctype, doc.name, f"Lead grain changed ({', '.join(moved)})")
 
 
-# A Frappe lifecycle event AS a signal source: completing a task the engine raised wakes the journey that
-# raised it. The task carries the token its node minted, so the wake is PER TASK — the detector used to
-# match on the task's lead and one hardcoded `review_done` signal, which meant any Done task of any type
-# could wake a journey waiting on a different task of the same lead, and only one flavour of wait was
-# expressible at all.
-_TASK_OUTCOMES = {"Done": "task.completed", "Completed": "task.completed", "Closed": "task.completed",
-                  "Cancelled": "task.cancelled"}
+# What a closed task tells the journey that raised it; the task's own token picks that journey, so no other task on the lead can wake it.
+_TASK_OUTCOMES = {DONE_STATUS: "task.completed", CANCELED_STATUS: "task.cancelled"}
 
 
 # PROPAGATE (@fail_safe): a lost emission leaves the journey Parked exactly where it was, and the signal is the TRANSITION into a terminal status, so a task saved again while Done emits nothing.

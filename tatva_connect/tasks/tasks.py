@@ -6,7 +6,8 @@ from frappe.utils import add_to_date, cint, now_datetime
 from tatva_connect.taxonomy import labels
 
 DONE_STATUS = "Done"
-CLOSED_STATUSES = ("Done", "Canceled")
+CANCELED_STATUS = "Canceled"  # crm spells it with one L
+CLOSED_STATUSES = (DONE_STATUS, CANCELED_STATUS)
 
 
 def completed_on(task):

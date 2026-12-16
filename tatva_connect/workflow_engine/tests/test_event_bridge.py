@@ -23,6 +23,7 @@ from tatva_connect.workflow_engine import interpreter
 from tatva_connect.workflow_engine.tests import fixtures as fx
 
 _WORKFLOW = "event-bridge-probe"
+_CANCEL_WORKFLOW = "event-bridge-cancel-probe"
 
 
 class TestEventBridge(FrappeTestCase):
@@ -30,15 +31,26 @@ class TestEventBridge(FrappeTestCase):
 	def setUpClass(cls):
 		assert_masters_exist()
 		fx.purge(_WORKFLOW)
+		fx.purge(_CANCEL_WORKFLOW)
 		fx.arm_engine(True, cls)
 		cls.lead = fx.make_lead()
 		cls.task_type = _task_type()
+		# Named, so an Assignment Rule on the bench that gives the lead an owner cannot decide who holds the task.
+		raise_task = {"task_type": cls.task_type, "assignee_mode": "User", "assign_to_user": "Administrator"}
 		cls.workflow = fx.make_workflow(_WORKFLOW, [
 			fx.trigger(to="raise"),
-			fx.node("raise", "Create Task", config={"task_type": cls.task_type}, edges={"next": "w1"}),
+			fx.node("raise", "Create Task", config=raise_task, edges={"next": "w1"}),
 			fx.node("w1", "Wait", config={
 				"mode": "Until Event", "source_node": "raise", "event_name": "task.completed",
 				"accepts": '{"status": "task_status"}',
+			}, edges={"event": "end"}),
+			fx.node("end", "Terminal"),
+		])
+		cls.cancel_workflow = fx.make_workflow(_CANCEL_WORKFLOW, [
+			fx.trigger(to="raise"),
+			fx.node("raise", "Create Task", config=raise_task, edges={"next": "w1"}),
+			fx.node("w1", "Wait", config={
+				"mode": "Until Event", "source_node": "raise", "event_name": "task.cancelled",
 			}, edges={"event": "end"}),
 			fx.node("end", "Terminal"),
 		])
@@ -47,6 +59,7 @@ class TestEventBridge(FrappeTestCase):
 	@classmethod
 	def tearDownClass(cls):
 		fx.purge(_WORKFLOW)
+		fx.purge(_CANCEL_WORKFLOW)
 		from tatva_connect.tests.activity import task_type_fixture as ttf
 
 		field_allowlist.clear("CRM Lead")
@@ -62,24 +75,25 @@ class TestEventBridge(FrappeTestCase):
 		self._reset()
 
 	def _reset(self):
-		for run in frappe.get_all(fx.JOURNEY_DT, filters={"workflow": self.workflow.name}, pluck="name"):
+		probes = ["in", [self.workflow.name, self.cancel_workflow.name]]
+		for run in frappe.get_all(fx.JOURNEY_DT, filters={"workflow": probes}, pluck="name"):
 			frappe.db.delete(fx.STEP_LOG_DT, {"journey": run})
-		frappe.db.delete(fx.JOURNEY_DT, {"workflow": self.workflow.name})
+		frappe.db.delete(fx.JOURNEY_DT, {"workflow": probes})
 		frappe.db.delete(fx.SIGNAL_DT, {"subject_name": self.lead.name})
 		_clear_tasks(self.lead.name)
 		frappe.db.commit()
 
-	def _park(self):
+	def _park(self, workflow=None):
 		"""Run to the Wait. Returns (journey_name, the task the Create Task node raised)."""
-		run = fx.start_journey(self.workflow, self.lead.name, "start")
+		run = fx.start_journey(workflow or self.workflow, self.lead.name, "start")
 		interpreter.advance(frappe.get_doc(fx.JOURNEY_DT, run.name))
 		frappe.db.commit()
 		return run.name, _raised_task(self.lead.name)
 
-	def _complete(self, task):
-		"""Mark a task Done through a normal save, so the wildcard detector fires as it does in the app."""
+	def _complete(self, task, status="Done"):
+		"""Close a task through a normal save, so the wildcard detector fires as it does in the app."""
 		doc = frappe.get_doc("CRM Task", task)
-		doc.status = "Done"
+		doc.status = status
 		doc.save(ignore_permissions=True)  # authz-ok: tier-c — test fixture, no user input
 		frappe.db.commit()
 
@@ -146,6 +160,19 @@ class TestEventBridge(FrappeTestCase):
 			state.get("w1", {}).get("task_status"), "Done",
 			"the outcome's payload merged into state, under the Wait that accepted it",
 		)
+
+	def test_cancelling_the_task_resumes_a_run_waiting_for_it(self):
+		"""crm spells the status `Canceled`; a map saying `Cancelled` matched nothing and the run waited for ever."""
+		from tatva_connect.workflow_engine import signals
+
+		journey_name, task = self._park(self.cancel_workflow)
+		self._complete(task, "Canceled")
+		signals.resume_for_signal(
+			"CRM Lead", self.lead.name, "task.cancelled", correlation=f"{journey_name}::raise"
+		)
+		frappe.db.commit()
+
+		self.assertEqual(self._status(journey_name).status, "Done")
 
 	# --- the negative that makes the positive mean something --------------------------------------------
 

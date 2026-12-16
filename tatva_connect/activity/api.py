@@ -11,6 +11,7 @@ from tatva_connect.access import entitlement, posture
 from tatva_connect.api._base import throw_field
 from tatva_connect.lead import keyvalue, multirow
 from tatva_connect.storage import blob_store, file_events, file_names
+from tatva_connect.tasks.tasks import CLOSED_STATUSES
 from tatva_connect.taxonomy import form_versions, grain, labels, picklist
 from tatva_connect.taxonomy.grain import resolve_scoped
 from tatva_connect.taxonomy.labels import TASK_TYPE
@@ -313,7 +314,7 @@ def open_activity_tasks(lead):
 		"CRM Task",
 		filters={
 			"reference_docname": lead,
-			"status": ["not in", ["Done", "Canceled"]],
+			"status": ["not in", CLOSED_STATUSES],
 			"custom_task_type": ["in", list(types)],
 		},
 		fields=["name", "title", "custom_task_type"],

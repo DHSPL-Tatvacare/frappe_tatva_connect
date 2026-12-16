@@ -16,6 +16,7 @@ from tatva_connect.authoring.lifecycle import ACTIVE, PUBLISHED
 from tatva_connect.lead import assignment
 from tatva_connect.lead.assignment_rule import on_leave
 from tatva_connect.notifications import batch
+from tatva_connect.tasks.tasks import CLOSED_STATUSES
 from tatva_connect.tatva_connect.doctype.crm_list_action_job.crm_list_action_job import BULK_TIMEOUT
 from tatva_connect.taxonomy import grain as taxonomy_grain
 from tatva_connect.telephony import resolve as seats
@@ -28,7 +29,6 @@ REFRESH = "user_separation_refresh"
 OWNER_FIELD = {"CRM Lead": "lead_owner", "CRM Deal": "deal_owner"}
 # The status master whose Won / Lost rows close a record held only by its owner column.
 _STATUS_MASTER = {"CRM Lead": "CRM Lead Status", "CRM Deal": "CRM Deal Status"}
-_CLOSED_TASK = ("Done", "Canceled")
 
 
 # -- what the user holds ----------------------------------------------------------------------------------------
@@ -42,7 +42,7 @@ def held(user):
 	for dt, field in OWNER_FIELD.items():
 		found[dt].update(map(cstr, frappe.get_all(dt, filters={field: user, "status": ["not in", _closed(dt)]}, pluck="name")))  # authz-ok: tier-b — gated by the caller
 	# cstr: a task name is an int, and its ToDo stores it as text.
-	found["CRM Task"].update(map(cstr, frappe.get_all("CRM Task", filters={"assigned_to": user, "status": ["not in", _CLOSED_TASK]}, pluck="name")))  # authz-ok: tier-b — gated by the caller
+	found["CRM Task"].update(map(cstr, frappe.get_all("CRM Task", filters={"assigned_to": user, "status": ["not in", CLOSED_STATUSES]}, pluck="name")))  # authz-ok: tier-b — gated by the caller
 	_drop_tasks_that_follow(found)
 	return {dt: names for dt, names in found.items() if names}
 
