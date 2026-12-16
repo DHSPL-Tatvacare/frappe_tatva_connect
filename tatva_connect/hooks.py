@@ -973,6 +973,8 @@ fixtures = [
 	{"dt": "Property Setter", "filters": [["name", "in", [
 		# HD Ticket fields the HD Reports filter on: search_index keeps their single-column indexes through every schema sync (schema.py:311 drops one without it).
 		"HD Ticket-contact-search_index", "HD Ticket-opening_date-search_index", "HD Ticket-resolution_date-search_index",
+		# Helpdesk locks a ticket's description for everyone once set; an agent may correct one, and a customer is still refused by its own edit guard.
+		"HD Ticket-description-set_only_once",
 		# The ticket list's quick filters are ID, Subject, Source, Type, Sub Type, Bucket and Contact; stock offers Customer and not Type or Contact.
 		"HD Ticket-customer-in_standard_filter", "HD Ticket-ticket_type-in_standard_filter", "HD Ticket-contact-in_standard_filter",
 		# Each setup doctype's list and form menu offers Documentation: its handbook page (ours carry the field in their own JSON).

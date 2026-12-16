@@ -35,6 +35,24 @@ class TatvaHDTicket(HDTicket):
 		classification.apply_priority(self)
 		transitions.guard(self)
 
+	def _server_vouched(self):
+		"""A write our server authorised (partner, intake, workflow): never a portal customer's, whoever the session user is."""
+		return bool(self.flags.ignore_permissions) or _gated_lane()
+
+	# Helpdesk holds every non-agent to a portal customer's rules; these three keep them for the customer alone.
+	def apply_ticket_insert_rules(self):
+		if not self._server_vouched():
+			super().apply_ticket_insert_rules()
+
+	def prevent_customer_edits(self):
+		if not self._server_vouched():
+			super().prevent_customer_edits()
+
+	def check_update_perms(self):
+		# A portal ticket stays shut once closed or rated, as it always has; any other is the server's to update.
+		if self.via_customer_portal or not self._server_vouched():
+			super().check_update_perms()
+
 	@contextlib.contextmanager
 	def replying_customer(self):
 		"""Helpdesk reopens a ticket itself when mail arrives; the rulebook judges what an agent chooses, not that."""

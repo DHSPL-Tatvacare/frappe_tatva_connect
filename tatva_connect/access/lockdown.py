@@ -84,6 +84,8 @@ UNPUBLISHED_WEB_FORMS = {
 	"email-feedback": "helpdesk's ticket-rating page — there is no customer portal",
 }
 
+_TICKET_STAFF = (ledger.SYSTEM_MANAGER, ledger.AGENT_MANAGER, ledger.AGENT)
+
 # doctype -> {permlevel: {role: (read, write)}}; without a level's read row its fields are invisible, and a lead's grain axes stay level 0 because frappe resets a level-1 value on insert.
 FIELD_LEVELS = {
 	# Restated because our permlevel-0 rebuild drops user.json's own rows: level 1 (roles, profiles, contact) is each app's manager's, level 2 (keys, passwords, sessions) a System Manager's.
@@ -174,6 +176,15 @@ FIELD_LEVELS = {
 			"Insights Admin": (1, 0),
 			"Insights User": (1, 0),
 		}
+	},
+	# Helpdesk ships most ticket fields at 7 (a customer reads) and 8 (staff only); an agent reads and writes every one of them.
+	"HD Ticket": {
+		7: {
+			**{role: (1, 1) for role in _TICKET_STAFF},
+			ledger.HD_CUSTOMER: (1, 0),
+			ledger.HD_CUSTOMER_MANAGER: (1, 0),
+		},
+		8: {role: (1, 1) for role in _TICKET_STAFF},
 	},
 	# Head HTML is written into every wiki page unescaped, and the GitHub App credentials are plaintext beside it.
 	"Wiki Settings": {

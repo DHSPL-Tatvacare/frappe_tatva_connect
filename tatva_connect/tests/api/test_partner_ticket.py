@@ -130,6 +130,12 @@ class TestPartnerTicket(unittest.TestCase):
 		answer = self.hit(partner_ticket.ticket_create, subject="Bad", mobile_no="12")
 		self.assertEqual(answer.get("status"), "error", answer)
 
+	def test_a_partner_still_changes_the_ticket_it_raised(self):
+		made = self.create(mobile_no="+919812398041", email="patient@example.test", description="First words")
+		answer = self.hit(partner_ticket.ticket_update, name=made["name"], subject="Corrected subject", email="carer@example.test")
+		self.assertEqual(answer.get("status"), "success", answer)
+		self.assertEqual((answer["data"]["subject"], answer["data"]["email"]), ("Corrected subject", "carer@example.test"))
+
 	def test_a_ticket_off_the_callers_line_is_not_found_and_not_listed(self):
 		name = self.an_off_line_ticket()
 		self.assertEqual(self.hit(partner_ticket.ticket_get, name=name)["error"]["code"], "not_found")
