@@ -14,8 +14,9 @@ silently replace them.
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
+from tatva_connect.automation import context as ctx_build
 from tatva_connect.tests.authz.grains import assert_masters_exist
-from tatva_connect.workflow_engine import interpreter
+from tatva_connect.workflow_engine import interpreter, refs, triggers
 from tatva_connect.workflow_engine.tests import fixtures as fx
 
 _WF = "live-state-probe"
@@ -151,3 +152,25 @@ class TestLiveState(FrappeTestCase):
 			"crm_lead", stored,
 			f"the subject's fields must not be persisted on the journey: {stored}",
 		)
+
+
+class TestAnUpdatedLeadIsReadableInABackgroundRun(FrappeTestCase):
+	"""A booked start keeps only the lead's `__before` pairs, and those pairs hid the live lead from every node."""
+
+	def test_a_run_booked_by_a_lead_update_reads_the_lead_and_keeps_its_before_values(self):
+		lead = fx.make_lead()
+		seed = triggers._run_seed(ctx_build.context_for(lead, {"status": ("Contacted", lead.status)}, lead=lead))
+		self.assertEqual(seed, {"crm_lead": {"status__before": "Contacted"}})
+
+		state = interpreter._refreshed_state(frappe._dict(
+			subject_doctype="CRM Lead", subject_name=lead.name, state_json=frappe.as_json(seed)))
+		self.assertEqual(state["crm_lead.lead_name"], lead.lead_name)
+		self.assertEqual(state["crm_lead.status"], lead.status)
+		self.assertEqual(state["crm_lead.status__before"], "Contacted")
+
+	def test_a_lead_held_mid_save_is_still_never_re_read(self):
+		state = refs.Values(buckets={"crm_lead": {"status": "Qualified", "status__before": "New"}})
+		for register in (state.offer_record, state.use_record):
+			register("crm_lead", lambda: self.fail("the in-memory lead must win without a read"))
+		self.assertEqual(state["crm_lead.status"], "Qualified")
+		self.assertNotIn("crm_lead.missing", state)

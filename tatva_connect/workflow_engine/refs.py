@@ -287,7 +287,7 @@ class Values:
 	def offer_record(self, source, loader):
 		"""Add a record this state may read, unless that source already carries values. A bucket wins: it
 		is the doc mid-save, whose in-memory values are the truth a re-read would miss."""
-		if loader and source not in self.buckets:
+		if loader and not self._carries(source):
 			self._loaders.setdefault(source, loader)
 
 	def use_record(self, source, loader):
@@ -305,8 +305,12 @@ class Values:
 		the doc mid-save and no re-read can see them — replacing that would break a lead-triggered flow to
 		fix a task-triggered one.
 		"""
-		if loader and source not in self.buckets:
+		if loader and not self._carries(source):
 			self._loaders[source] = loader
+
+	def _carries(self, source):
+		"""True when a bucket holds this source's own values; `__before` pairs alone are not the record."""
+		return any(not field.endswith(BEFORE) for field in self.buckets.get(source, {}))
 
 	# --- reading ------------------------------------------------------------------------------------
 
