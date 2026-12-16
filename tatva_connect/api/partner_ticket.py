@@ -396,6 +396,7 @@ def _create_comment(data, mp):
 	doc.update(ON_TICKET)
 	doc.reference_name = _scoped_ticket(data.get("ticket"), mp).name
 	doc.comment_email = frappe.session.user
+	doc.flags.ticket_comment_authorised = True  # helpdesk lets only agents comment; this caller passed the contract and line fence above
 	doc.insert(ignore_permissions=True)  # authz-ok: tier-b — gated by _resolve_caller + _scoped_ticket
 	stamp_external_id(COMMENT, doc.name, data.get("external_id"))
 	return _comment_view(frappe.get_doc(COMMENT, doc.name)), ACTION_CREATED
