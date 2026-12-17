@@ -45,3 +45,18 @@ class TestAgentsAreNeverLockedOutOfATicket(fx.PoolTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			self.change(self.customer, priority=self.priority)
 		self.assertEqual(frappe.db.get_value(TICKET, self.ticket, "priority"), before)
+
+	def reply(self, **values):
+		with set_user(self.customer):
+			doc = frappe.get_doc(TICKET, self.ticket)
+			doc.update(values)
+			doc.create_communication_via_contact("Any news?")
+
+	def test_a_customer_reply_carries_no_other_change(self):
+		before = frappe.db.get_value(TICKET, self.ticket, ["priority", "via_customer_portal"])
+		self.reply(priority=self.priority, via_customer_portal=0)
+		self.assertEqual(frappe.db.get_value(TICKET, self.ticket, ["priority", "via_customer_portal"]), before)
+
+	def test_a_plain_customer_reply_is_accepted(self):
+		self.reply()
+		self.assertTrue(frappe.db.exists("Communication", {"reference_doctype": TICKET, "reference_name": self.ticket, "content": ["like", "%Any news?%"]}))

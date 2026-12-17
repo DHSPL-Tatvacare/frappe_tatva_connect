@@ -66,6 +66,8 @@ class TatvaHDTicket(HDTicket):
 	@frappe.whitelist()
 	def create_communication_via_contact(self, message: str, attachments: list[dict] | None = None,
 	                                     new_ticket: bool = False):
+		if not new_ticket:
+			self.reload()  # stock saves the reply with ignore_permissions, so a field the caller sent with it must not ride along
 		with self.replying_customer():
 			# `or []`: the parent is typed `list[dict] = []`, and a ticket's own save calls this with no attachments.
 			return super().create_communication_via_contact(message, attachments or [], new_ticket)
