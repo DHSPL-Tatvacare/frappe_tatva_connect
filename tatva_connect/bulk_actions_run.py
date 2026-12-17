@@ -24,7 +24,7 @@ import frappe
 from frappe import _
 from frappe.utils import create_batch, cstr, strip_html
 
-from tatva_connect.utils import delete_in_pace, retry_on_deadlock
+from tatva_connect.utils import delete_in_pace, retry_on_deadlock, rollback
 
 # Rows per `_bulk_action` call: the progress a Bulk Edit can report is one batch at a time.
 EDIT_BATCH = 25
@@ -83,7 +83,7 @@ def _per_row(doctype, docnames, work, what, step=_unwatched, why=None):
 			succeeded.append(name)
 			step(succeeded=1)
 		except Exception as e:
-			frappe.db.rollback()  # discard any partial per-assignee writes before the next docname
+			rollback()  # discard any partial per-assignee writes before the next docname
 			frappe.log_error(f"bulk {what} failed: {doctype} {name}")
 			failed.append(name)
 			why[name] = _why(e)
@@ -215,7 +215,7 @@ def run_bulk_delete(doctype, docnames, params, step=_unwatched):
 			retry_on_deadlock(_cascade)
 			frappe.db.commit()  # one open transaction across up to 500 rows is real lock-hold exposure
 		except Exception as e:
-			frappe.db.rollback()  # discard any partial per-linked-doc writes before the next docname
+			rollback()  # discard any partial per-linked-doc writes before the next docname
 			frappe.log_error(f"Error processing linked docs for {doctype} {name}: {e!s}", "Bulk Delete Error")
 			why[name] = _why(e)
 			step(failed=1)

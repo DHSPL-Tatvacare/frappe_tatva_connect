@@ -23,6 +23,7 @@ Run:
 from unittest.mock import patch
 
 import frappe
+from frappe.integrations.doctype.webhook import _add_webhook_to_queue
 from frappe.tests.utils import FrappeTestCase
 
 from tatva_connect.lead_sync.form import IDENTITY_KEY
@@ -214,6 +215,18 @@ class TestCrawlResilience(FrappeTestCase):
 			if frappe.db.exists("Facebook Lead Form", unmapped):
 				frappe.delete_doc("Facebook Lead Form", unmapped, force=True, ignore_permissions=True)
 			frappe.db.commit()
+
+	def test_a_failed_lead_leaves_the_next_leads_webhook_to_be_sent(self):
+		"""A bare rollback kept the failed lead's webhook queue, so no later lead in the crawl had one sent."""
+		def fold(_source, lead):
+			_add_webhook_to_queue(frappe._dict(name="zz-crawl-hook"), frappe._dict(name=lead["id"]))
+			if lead["id"] == "fb-bad":
+				raise ValueError("fails after its webhook was queued")
+
+		with patch.object(TatvaFacebookSyncSource, "_fold", fold), patch("frappe.enqueue") as enqueued:
+			self._crawl([_graph_lead(i, PHONE_GOOD, "2026-07-20T10:00:00+0530") for i in ("fb-bad", "fb-good")])
+		sent = [c.kwargs["doc"].name for c in enqueued.call_args_list if c.args and str(c.args[0]).endswith(".enqueue_webhook")]
+		self.assertEqual(sent, ["fb-good"])
 
 	# -- the watermark ---------------------------------------------------------
 

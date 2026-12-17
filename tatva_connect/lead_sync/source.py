@@ -22,7 +22,7 @@ from tatva_connect.lead_sync.contract import (
 from tatva_connect.lead_sync.drift import report_form_drift
 from tatva_connect.lead_sync.graph import graph_get, redact_tokens
 from tatva_connect.lead_sync.token import app_for, page_of_form
-from tatva_connect.utils import retry_on_deadlock
+from tatva_connect.utils import retry_on_deadlock, rollback
 
 # The drift check lists every form on the Page; marketing publishes one every few weeks, not every crawl.
 DRIFT_CHECK_CACHE = "tatva_connect:drift_checked"
@@ -147,7 +147,7 @@ class TatvaFacebookSyncSource(FacebookSyncSource):
 		"""Roll back, log, then commit — the pattern `observability/capture.py` proved. A failure log written
 		inside the doomed transaction dies with it, which is why a wedged form used to leave no trace of WHICH
 		lead broke it. After the rollback the log row is the only pending write, so the commit carries it alone."""
-		frappe.db.rollback()
+		rollback()
 		self.create_failure_log(self.failure_reference(lead), type, traceback)
 		frappe.db.commit()
 

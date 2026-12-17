@@ -56,7 +56,7 @@ from frappe import _
 from frappe.integrations.utils import create_request_log
 
 from tatva_connect.channels import resolve, switches
-from tatva_connect.utils import book_drain, release_drain
+from tatva_connect.utils import book_drain, release_drain, rollback
 from tatva_connect.webhooks import ingress, registry
 from tatva_connect.workflow_engine import thresholds
 
@@ -191,7 +191,7 @@ def _work(name):
 			process(delivery.channel, delivery.payload, delivery.account, vendor_event=delivery.vendor_event, log=name)
 	except Exception:
 		# The failure lands on the row with its traceback — written by `process` when it raised, or here for a row no provider recognises — and the drain moves on.
-		frappe.db.rollback()
+		rollback()
 		_mark(name, "Failed", error=frappe.get_traceback())
 
 
@@ -214,14 +214,14 @@ def process(channel, payload, account, vendor_event=None, log=None):
 			break
 		except CONFLICT:
 			# Another writer holds this same call: roll back and run again in place, where `already_processed` sees its committed row. Retried here, never through Frappe's `RetryBackgroundJobError`, whose re-run fails the job after it succeeds.
-			frappe.db.rollback()
+			rollback()
 			if attempt == MAX_RETRIES:
 				_mark(log, "Failed", error=frappe.get_traceback())
 				raise
 			time.sleep(attempt)
 		except Exception:
 			# Rolled back BEFORE the status is written. A half-finished handler must not have its partial writes flushed by the very commit that records the failure — the row would then be replayed over state it had already half-created.
-			frappe.db.rollback()
+			rollback()
 			_mark(log, "Failed", error=frappe.get_traceback())
 			raise
 	_mark(log, "Completed")
