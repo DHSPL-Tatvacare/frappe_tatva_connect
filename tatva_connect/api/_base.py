@@ -291,7 +291,11 @@ def _as_date(value):
 
 
 def _as_datetime(value):
-	return _not_none(get_datetime(value), value)
+	read = _not_none(get_datetime(value), value)
+	# get_datetime keeps a Z or +05:30 as tzinfo, which MariaDB refuses with a 500 (error 1292), so an offset is refused here.
+	if read.tzinfo is not None:
+		raise ValueError(value)
+	return read
 
 
 def _as_time(value):
@@ -332,7 +336,7 @@ _TYPE_CONTRACT = (
 	(("Float", "Currency", "Percent", "Rating"), _as_float, "a number (for example 6.4)"),
 	(("Check",), _as_check, "true or false"),
 	(("Date",), _as_date, "a date as YYYY-MM-DD"),
-	(("Datetime",), _as_datetime, "a date and time as YYYY-MM-DD HH:MM:SS"),
+	(("Datetime",), _as_datetime, "a date and time in IST as YYYY-MM-DD HH:MM:SS, with no time zone"),
 	(("Time",), _as_time, "a time of day as HH:MM:SS"),
 	(table_fields, _as_table, "a JSON array with one object per row"),
 	(("JSON", "Geolocation"), _as_structured, "a JSON object or array"),

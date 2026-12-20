@@ -87,6 +87,12 @@ class TestTheLeadSeam(SeamCase):
 		message = self.refusal("custom_dob", self.collect, {"custom_dob": "not-a-date"})
 		self.assertIn("YYYY-MM-DD", message)
 
+	def test_a_datetime_with_a_time_zone_in_a_section_row_is_refused_naming_the_field(self):
+		# Measured: touch_at="…T04:20:13.000Z" passed get_datetime, then MySQLdb error 1292 -> 500 "a reason on our side".
+		message = self.refusal("touch_at", self.collect,
+		                       {"custom_acquisition_profile": [{"touch_at": "2026-12-15T04:20:13.000Z"}]})
+		self.assertIn("no time zone", message)
+
 	def test_a_child_section_sent_as_a_string_names_the_field_and_the_shape(self):
 		# Measured: the partner was handed orjson's own "invalid literal: line 1 column 1 (char 0)".
 		message = self.refusal(_LAB, self.collect, {_LAB: "not-an-array"})

@@ -203,7 +203,7 @@ By default, a key can make one bulk write every 5 seconds. Bulk reads don't wait
 | Name | `first_name` is optional. If you leave it out, the CRM stores a placeholder name. |
 | Status | `status` is optional. If you leave it out, the CRM sets the default status. |
 | Allowed values | For a field with a fixed list of values, the API refuses any value that isn't on the list. The error lists the values you can send. Read them from `lead_schema` first. |
-| Types | The API checks each value against its type. Send numbers as numbers, and dates in ISO format, such as `2026-05-18`. |
+| Types | The API checks each value against its type. Send numbers as numbers, a date as `YYYY-MM-DD`, and a date and time as `YYYY-MM-DD HH:MM:SS` in IST, with no `T`, time zone or `Z`. See [Dates and times](/conventions#dates-and-times). |
 | Source | Your key sets `source`, unless your key lets you send your own. |
 | Retries | Creating the same lead again is safe, because it updates the lead. Updates and deletes are safe to repeat too. See [Writes and retries](/writes-and-retries). |
 | Rate limits | See [Rate limits](/rate-limits) for the default limits, and how to ask for more. |

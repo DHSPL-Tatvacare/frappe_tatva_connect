@@ -8,6 +8,12 @@ Every change to the Partner API, newest first. An entry marked <Badge variant="d
 <div className="changelog">
 <Stepper>
 
+1. **2026-12-20** <Badge variant="destructive">Breaking</Badge>
+
+   **A date and time with a time zone is refused by name**
+
+   A date and time must be `YYYY-MM-DD HH:MM:SS` in IST, as [Dates and times](/conventions#dates-and-times) says. A value with a time zone, such as `2026-12-15T04:20:13.000Z` or `2026-12-15 10:00:00+05:30`, now returns `400 validation_error` and names the field. On a create or update it used to fail with `500 server_error`. In a list filter such as `updated_after`, the time zone used to be dropped, so the time was read as IST. Send times in IST without a time zone.
+
 1. **2026-11-05**
 
    **Sub types and buckets by name**
