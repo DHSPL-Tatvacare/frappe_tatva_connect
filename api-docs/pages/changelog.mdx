@@ -14,6 +14,12 @@ Every change to the Partner API, newest first. An entry marked <Badge variant="d
 
    A date and time must be `YYYY-MM-DD HH:MM:SS` in IST, as [Dates and times](/conventions#dates-and-times) says. A value with a time zone, such as `2026-12-15T04:20:13.000Z` or `2026-12-15 10:00:00+05:30`, now returns `400 validation_error` and names the field. On a create or update it used to fail with `500 server_error`. In a list filter such as `updated_after`, the time zone used to be dropped, so the time was read as IST. Send times in IST without a time zone.
 
+1. **2026-12-15**
+
+   **A lead's owner can be set**
+
+   If your contract grants `lead_owner`, it is listed in `lead_schema` and you can send it on a create or update. It must be an enabled CRM user who can see leads in the lead's line. Any other user returns `400 validation_error` and names the field. Contracts that don't grant it work as before.
+
 1. **2026-11-05**
 
    **Sub types and buckets by name**
