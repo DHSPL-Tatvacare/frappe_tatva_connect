@@ -22,7 +22,7 @@ map $uri $tatva_robots_tag {
 # The webhook token is the account's credential (webhooks.ingress.verify), so the access log carries the path with that one segment masked.
 map $request_uri $tatva_log_uri {
 	default $request_uri;
-	"~^(?<tatva_hook>/webhooks/(?:whatsapp|voice|transcription|telephony/acefone)/)[^/?]+(?<tatva_rest>.*)$" "${tatva_hook}***${tatva_rest}";
+	"~^(?<tatva_hook>/webhooks/(?:whatsapp|voice|transcription|lead|telephony/acefone)/)[^/?]+(?<tatva_rest>.*)$" "${tatva_hook}***${tatva_rest}";
 }
 
 # A Bearer key is the MCP connector's OAuth token, and Frappe honours it on every endpoint, so it reaches only the docs server and the OAuth flow; API keys send `token`, browsers send a cookie.
@@ -121,6 +121,11 @@ server {
 	# Text, not audio, on the same spine: without this line the POST falls through to the SPA, the handler never runs, and every transcript is lost with not even a raw delivery row to show it arrived.
 	location ~ ^/webhooks/transcription/(?<transcription_token>[^/]+)/?$ {
 		rewrite ^ /api/method/tatva_connect.storage.transcription_channel.webhook?token=$transcription_token last;
+	}
+
+	# Leads a provider pushes (a store checkout, a landing page); the token names the CRM Lead Provider row.
+	location ~ ^/webhooks/lead/(?<lead_token>[^/]+)/?$ {
+		rewrite ^ /api/method/tatva_connect.lead_sync.channel.webhook?token=$lead_token last;
 	}
 
 	# Event is constrained to the four literals, so no other handler method is reachable.

@@ -14,8 +14,8 @@ from frappe.utils import (
 from tatva_connect.lead import keyvalue
 from tatva_connect.lead_sync.contract import (
 	allowed_field_keys,
-	allowed_programs,
 	contract_of,
+	land,
 	screening_key,
 	stage,
 )
@@ -65,8 +65,6 @@ class TatvaFacebookSyncSource(FacebookSyncSource):
 
 	def _fold(self, lead):
 		"""One attempt, rebuilt from the payload every time, so a retry never reuses a half-staged item."""
-		from tatva_connect.api.partner import _split_keys, _upsert_one
-
 		source = frappe.get_cached_doc("Lead Sync Source", self.get_source_name())
 		contract = contract_of(source)
 
@@ -120,17 +118,7 @@ class TatvaFacebookSyncSource(FacebookSyncSource):
 			keys.append("acq:utm_campaign")
 			stage(item, "acq:utm_campaign", self.form_name() or self.form_id)
 
-		parent_fields, child_allow = _split_keys(keys)
-		mp = frappe._dict(
-			source=contract.source, vertical=contract.vertical,
-			crm_group=contract.crm_group, program=contract.program,
-		)
-		# is_sysmgr=False + mp set => _collect drops any routing in the payload; grain is forced from mp.
-		doc_lead, _action = _upsert_one(
-			item, mp, False, parent_fields, child_allow,
-			allowed_programs=allowed_programs(contract),
-		)
-		return doc_lead
+		return land(contract, item, keys)
 
 	def log_refused_fields(self, refused):
 		"""A question mapped to a field the contract does not tick. Said out loud once per crawl, because it

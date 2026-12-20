@@ -23,6 +23,7 @@ from frappe.utils import now_datetime
 
 from tatva_connect import automation
 from tatva_connect.api._base import _PARTNER_PATH, request_error
+from tatva_connect.lead_sync import channel as _lead_webhook
 from tatva_connect.mcp import server as _mcp_server
 from tatva_connect.storage import transcription_channel as _transcription_webhook
 from tatva_connect.telephony import handler as _telephony_handler
@@ -89,9 +90,10 @@ _WATCH = (
 	(_PARTNER_PATH, "Partner API", None),
 	(_method_prefix(_whatsapp_webhook), "Inbound Webhook", "WhatsApp"),
 	(_method_prefix(_telephony_handler), "Inbound Webhook", TELEPHONY_MEDIUM),
-	# All four spine channels are watched: an unlogged webhook is a provider outage nobody can see.
+	# All five spine channels are watched: an unlogged webhook is a provider outage nobody can see.
 	(_method_prefix(_voice_webhook), "Inbound Webhook", "Voice"),
 	(_method_prefix(_transcription_webhook), "Inbound Webhook", "Transcription"),
+	(_method_prefix(_lead_webhook), "Inbound Webhook", "Lead Provider"),
 	(_method_prefix(_mcp_server), "MCP", None),
 )
 

@@ -1,0 +1,282 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:account_name",
+ "creation": "2026-12-18 00:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "account_name",
+  "api_mapping",
+  "source",
+  "column_break_main",
+  "enabled",
+  "provider",
+  "section_mapping",
+  "mappings",
+  "section_reading",
+  "skip_field",
+  "skip_value",
+  "column_break_reading",
+  "empty_values",
+  "never_store",
+  "webhook_section_ingress",
+  "webhook_token",
+  "webhook_token_previous",
+  "webhook_token_hash",
+  "webhook_token_previous_hash",
+  "webhook_column_ingress",
+  "webhook_auth_mode",
+  "webhook_hmac_secret",
+  "webhook_hmac_header",
+  "webhook_hmac_algo",
+  "webhook_hmac_encoding",
+  "webhook_hmac_prefix",
+  "webhook_section_ip",
+  "webhook_enforce_ip",
+  "webhook_ip_allowlist"
+ ],
+ "fields": [
+  {
+   "fieldname": "account_name",
+   "fieldtype": "Data",
+   "label": "Account Name",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "The name this provider is known by here, such as the store or site that sends the leads."
+  },
+  {
+   "fieldname": "api_mapping",
+   "fieldtype": "Link",
+   "label": "Contract",
+   "options": "CRM Lead API Mapping",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Any enabled contract on the business line these leads belong to. It sets the business line and the fields the grid may offer."
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Link",
+   "label": "Source",
+   "options": "CRM Lead Source",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "The Source this provider's leads get. It wins over the contract's own Source."
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "in_list_view": 1,
+   "description": "Off, the provider cannot send anything in."
+  },
+  {
+   "fieldname": "provider",
+   "fieldtype": "Select",
+   "label": "Reader",
+   "options": "Field Mapping",
+   "default": "Field Mapping",
+   "reqd": 1,
+   "hidden": 1,
+   "description": "How a post is read. Every provider is read through its mapping grid."
+  },
+  {
+   "fieldname": "section_mapping",
+   "fieldtype": "Section Break",
+   "label": "Field Mapping"
+  },
+  {
+   "fieldname": "mappings",
+   "fieldtype": "Table",
+   "label": "Fields",
+   "options": "CRM Lead Provider Field",
+   "reqd": 1,
+   "description": "Each row reads one field the provider sends into one lead field. Map the phone: it is how a lead is found."
+  },
+  {
+   "fieldname": "section_reading",
+   "fieldtype": "Section Break",
+   "label": "Reading Rules",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "skip_field",
+   "fieldtype": "Data",
+   "label": "Skip When Field",
+   "description": "A payload field that marks a test post, e.g. source. Such posts are kept in the log and never become leads."
+  },
+  {
+   "fieldname": "skip_value",
+   "fieldtype": "Data",
+   "label": "Skip When Value",
+   "depends_on": "eval:doc.skip_field",
+   "mandatory_depends_on": "eval:doc.skip_field",
+   "description": "The value of that field on a test post."
+  },
+  {
+   "fieldname": "column_break_reading",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "empty_values",
+   "fieldtype": "Small Text",
+   "label": "Treat As Empty",
+   "description": "Values the provider sends for \"no value\", one per line, e.g. NA. Matched without regard to case, and never written."
+  },
+  {
+   "fieldname": "never_store",
+   "fieldtype": "Small Text",
+   "label": "Never Store",
+   "description": "Payload fields that carry a secret, one per line, e.g. abc_url. They are masked before the post is logged."
+  },
+  {
+   "fieldname": "webhook_section_ingress",
+   "fieldtype": "Section Break",
+   "label": "Inbound Webhook (the provider calls the CRM)"
+  },
+  {
+   "fieldname": "webhook_token",
+   "fieldtype": "Password",
+   "label": "Webhook Token",
+   "no_copy": 1,
+   "description": "Generate one, save, then hand the URL from Copy Webhook URLs to the provider. It proves the caller is that provider. Blank means nothing can be received."
+  },
+  {
+   "fieldname": "webhook_token_previous",
+   "fieldtype": "Password",
+   "label": "Previous Webhook Token",
+   "description": "Set while a token is being replaced. Both work until this is cleared, so nothing is rejected mid-change."
+  },
+  {
+   "fieldname": "webhook_token_hash",
+   "fieldtype": "Data",
+   "label": "Token Digest",
+   "hidden": 1,
+   "length": 64,
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1,
+   "description": "Filled in automatically. Never entered."
+  },
+  {
+   "fieldname": "webhook_token_previous_hash",
+   "fieldtype": "Data",
+   "label": "Previous Token Digest",
+   "hidden": 1,
+   "length": 64,
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "webhook_column_ingress",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Token",
+   "fieldname": "webhook_auth_mode",
+   "fieldtype": "Select",
+   "label": "Authentication",
+   "options": "Token\nToken + HMAC",
+   "description": "The token is always required. Add signature checking when the provider signs what it sends."
+  },
+  {
+   "depends_on": "eval:doc.webhook_auth_mode=='Token + HMAC'",
+   "fieldname": "webhook_hmac_secret",
+   "fieldtype": "Password",
+   "label": "HMAC Signing Secret",
+   "length": 1000,
+   "description": "The shared secret the provider signs with."
+  },
+  {
+   "depends_on": "eval:doc.webhook_auth_mode=='Token + HMAC'",
+   "fieldname": "webhook_hmac_header",
+   "fieldtype": "Data",
+   "label": "Signature Header",
+   "description": "The header carrying the signature, e.g. X-Signature."
+  },
+  {
+   "default": "sha256",
+   "depends_on": "eval:doc.webhook_auth_mode=='Token + HMAC'",
+   "fieldname": "webhook_hmac_algo",
+   "fieldtype": "Select",
+   "label": "Signature Algorithm",
+   "options": "sha256\nsha512\nsha1",
+   "description": "The hash the provider signs with."
+  },
+  {
+   "default": "Hex",
+   "depends_on": "eval:doc.webhook_auth_mode=='Token + HMAC'",
+   "fieldname": "webhook_hmac_encoding",
+   "fieldtype": "Select",
+   "label": "Signature Encoding",
+   "options": "Hex\nBase64",
+   "description": "The encoding the provider uses for the signature it sends."
+  },
+  {
+   "depends_on": "eval:doc.webhook_auth_mode=='Token + HMAC'",
+   "fieldname": "webhook_hmac_prefix",
+   "fieldtype": "Data",
+   "label": "Signature Prefix",
+   "description": "Removed before the signature is compared, e.g. sha256=. Blank when the provider sends a bare signature."
+  },
+  {
+   "fieldname": "webhook_section_ip",
+   "fieldtype": "Section Break",
+   "label": "Caller IP Allowlist (optional)"
+  },
+  {
+   "default": "0",
+   "fieldname": "webhook_enforce_ip",
+   "fieldtype": "Check",
+   "label": "Enforce IP Allowlist",
+   "description": "Reject anything not sent from an address listed below. It cannot be turned on while the list is empty."
+  },
+  {
+   "depends_on": "eval:doc.webhook_enforce_ip",
+   "fieldname": "webhook_ip_allowlist",
+   "fieldtype": "Small Text",
+   "label": "Allowed Addresses",
+   "description": "One address or range per line, e.g. 13.234.10.5 or 13.234.0.0/16. Read only when the setting above is ticked."
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-20 12:00:00",
+ "module": "Lead",
+ "name": "CRM Lead Provider",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Automation Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

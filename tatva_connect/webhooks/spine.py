@@ -95,7 +95,7 @@ def receive(channel, *, enabled, event=None):
 	callback either: it is the same three factors for every channel and lives in `webhooks.ingress`.
 	"""
 	account = ingress.verify(channel)       # token digest -> HMAC -> IP; raises, fail-closed
-	payload = _request_payload()            # form_dict minus cmd/token
+	payload = _without_secrets(channel, account, _request_payload())  # form_dict minus cmd/token, the account's secrets masked
 
 	if not enabled():                       # kill-switch, fresh read, default OFF
 		# Recorded, not discarded. Providers retry very few times — Acefone twice — so a call dropped while the switch was off would be gone for good. Logged Cancelled, it is replayable the moment the integration is turned on.
@@ -330,6 +330,14 @@ def _adapter_for(channel, account):
 def _request_payload():
 	"""The provider's payload as a plain dict — form_dict minus Frappe's own keys."""
 	return {k: v for k, v in frappe.form_dict.items() if k not in ("cmd", "token")}
+
+
+def _without_secrets(channel, account, payload):
+	"""The payload with every key the account lists as secret masked, so no stored delivery holds a credential."""
+	cfg = registry.by_channel(channel)
+	listed = frappe.get_cached_value(cfg["account_doctype"], account, cfg["masked_field"]) if cfg.get("masked_field") else ""
+	secrets = {line.strip() for line in (listed or "").splitlines() if line.strip()}
+	return {k: ("***" if k in secrets and v else v) for k, v in payload.items()}
 
 
 # ---------------------------------------------------------------------------

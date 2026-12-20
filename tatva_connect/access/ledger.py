@@ -472,6 +472,7 @@ _TATVA = {
 	"CRM Intake Settings": "AUTOMATION",
 	"CRM Facebook App": "AUTOMATION",
 	"CRM Meta Dataset": "AUTOMATION",
+	"CRM Lead Provider": "AUTOMATION",
 	# crm-app doctypes, but the same job and the same workspace (External Leads) as the tatva ones above.
 	"Lead Sync Source": "AUTOMATION",
 	"Facebook Lead Form": "AUTOMATION",

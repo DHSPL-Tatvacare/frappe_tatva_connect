@@ -24,6 +24,7 @@ Each entry describes a channel once:
                       Fields, which Frappe requires to be `custom_`-prefixed. One knob, and the whole
                       auth surface (token, rotation, HMAC, IP allowlist) follows.
   * token_field     — the Password field carrying the per-account webhook secret
+  * masked_field    — optional: the account field listing payload keys, one per line, masked before a delivery is stored
   * targets         — (host, account_doc, token) -> each URL to register, with the provider-dashboard
                       config it belongs to
 """
@@ -89,6 +90,25 @@ CHANNELS = {
 			{
 				"url": f"{host}/webhooks/transcription/{token}",
 				"register_as": "Transcription service · Callback URL — one URL carries every transcript",
+				"note": "required",
+			}
+		],
+	},
+	"lead": {
+		"channel": "lead",
+		"account_doctype": "CRM Lead Provider",
+		"provider_field": "provider",
+		# One reader for every provider: the row's mapping grid is what tells one provider's post from another's.
+		"adapters": {"Field Mapping": "tatva_connect.lead_sync.provider"},
+		"active_filter": {"enabled": 1},
+		"ingress_prefix": "",
+		"token_field": "webhook_token",
+		"masked_field": "never_store",
+		# One URL, no vendor segment: the token names the provider row, and the row names its contract and its grid.
+		"targets": lambda host, doc, token: [
+			{
+				"url": f"{host}/webhooks/lead/{token}",
+				"register_as": "Provider dashboard · Webhook URL — one URL carries every event",
 				"note": "required",
 			}
 		],

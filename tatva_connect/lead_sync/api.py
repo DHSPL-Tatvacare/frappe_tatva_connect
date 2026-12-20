@@ -13,6 +13,7 @@ from frappe.utils import add_days, cint, now_datetime
 
 from tatva_connect.lead import mapping
 from tatva_connect.lead_sync import conversions, reconcile
+from tatva_connect.lead_sync.contract import contract_of
 from tatva_connect.lead_sync.discovery import fetch_and_store_pages
 from tatva_connect.lead_sync.form import contract_for_form
 from tatva_connect.lead_sync.token import app_for, expiry_date, inspect, page_of_form
@@ -29,14 +30,19 @@ REQUIRED_SCOPES = (
 
 
 @frappe.whitelist()
-def list_mappable_fields(facebook_lead_form):
-	"""[{value: field_key, label, section}] for the question picker; [] when no source/contract yet.
+def list_mappable_fields(facebook_lead_form=None, api_mapping=None):
+	"""[{value: field_key, label, section}] for a mapping picker: a Facebook form's questions, or a lead provider's
+	grid by its contract. [] when there is no usable contract yet.
 
-	Gated on read of Lead Sync Source (System-Manager-only), so this surfaces the catalog to builders only.
+	Gated on read of the doctype that holds the mapping (System-Manager and Automation-Manager only), so this
+	surfaces the catalog to builders only.
 	"""
-	frappe.has_permission("Lead Sync Source", "read", throw=True)
-
-	contract = contract_for_form(facebook_lead_form)
+	if api_mapping:
+		frappe.has_permission("CRM Lead Provider", "read", throw=True)
+		contract = _usable_contract(api_mapping)
+	else:
+		frappe.has_permission("Lead Sync Source", "read", throw=True)
+		contract = contract_for_form(facebook_lead_form)
 	if not contract:
 		return []
 
@@ -44,6 +50,14 @@ def list_mappable_fields(facebook_lead_form):
 		{"value": f["field_key"], "label": f"{f['label']} ({f['section']})", "section": f["section"]}
 		for f in mapping.mappable_fields(contract=contract)
 	]
+
+
+def _usable_contract(name):
+	"""The contract by name through THE resolver, or None when it is disabled, as `contract_for_form` answers."""
+	try:
+		return contract_of(frappe._dict(name=name, api_mapping=name))
+	except frappe.ValidationError:
+		return None
 
 
 @frappe.whitelist(methods=["POST"])

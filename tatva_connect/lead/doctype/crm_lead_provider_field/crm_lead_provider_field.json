@@ -1,0 +1,29 @@
+{
+ "actions": [],
+ "creation": "2026-12-20 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "field_order": [
+  "payload_key",
+  "field"
+ ],
+ "fields": [
+  {"fieldname": "payload_key", "fieldtype": "Data", "label": "Payload Field", "reqd": 1, "in_list_view": 1, "description": "The field's name in what the provider sends. Dots reach a nested field, e.g. customer.email."},
+  {"fieldname": "field", "fieldtype": "Link", "options": "CRM Lead API Field", "label": "Lead Field", "reqd": 1, "in_list_view": 1, "description": "Where the value lands. Only fields the contract allows are offered."}
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-20 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Lead",
+ "name": "CRM Lead Provider Field",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

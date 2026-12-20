@@ -1,4 +1,4 @@
-"""Catalog rows for the fields the Facebook fold stamps; without one a key has no declared home."""
+"""Catalog rows for the fields the Facebook fold and lead providers stamp; without one a key has no declared home."""
 import frappe
 
 # The key every arrival is timed under — named once here, because `api.partner._stamp_arrival` writes it too.
@@ -13,6 +13,9 @@ _ROWS = {
 	TOUCH_KEY: ("Touched At", "touch_at", "acq", 0, 0),
 	"acq:utm_source": ("UTM Source", "utm_source", "acq", 1, 1),
 	"acq:utm_campaign": ("UTM Campaign", "utm_campaign", "acq", 1, 1),
+	# How far a provider event got, and what it was worth (a cart's drop stage and total).
+	"acq:stage_reached": ("Stage Reached", "stage_reached", "acq", 1, 1),
+	"acq:amount": ("Value", "amount", "acq", 1, 1),
 }
 
 

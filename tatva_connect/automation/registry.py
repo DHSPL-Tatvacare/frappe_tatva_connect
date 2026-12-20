@@ -125,6 +125,17 @@ AUTOMATIONS = [
 		backs=[],
 	),
 	Auto(
+		key="Lead::Channel::inbound",
+		fires_on="Provider call",
+		trigger_detail="webhooks/spine kill-switch · lead provider ingress",
+		purpose=(
+			"Lets a lead provider, such as a store checkout, send leads to the CRM. Each one lands on the "
+			"business line its provider's contract names. When this is off, what is sent is logged but no "
+			"lead is made, and it can be replayed once this is on."
+		),
+		backs=[],
+	),
+	Auto(
 		key="WhatsApp::Channel::messaging",
 		fires_on="Provider call",
 		trigger_detail="whatsapp/api gate · WhatsApp Message · before_save",

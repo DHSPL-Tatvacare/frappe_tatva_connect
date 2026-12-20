@@ -37,6 +37,20 @@ def allowed_programs(contract):
 	return [row.program for row in (contract.allowed_programs or [])]
 
 
+def land(contract, item, keys, source=None):
+	"""Create or update the one lead these staged keys describe, on the contract's grain: the write every lead source ends in. `source`, when given, wins over the contract's."""
+	from tatva_connect.api.partner import _split_keys, _upsert_one
+
+	parent_fields, child_allow = _split_keys(keys)
+	mp = frappe._dict(
+		source=source or contract.source, vertical=contract.vertical,
+		crm_group=contract.crm_group, program=contract.program,
+	)
+	# is_sysmgr=False + mp set => _collect drops any routing in the payload; grain is forced from mp.
+	doc, _action = _upsert_one(item, mp, False, parent_fields, child_allow, allowed_programs=allowed_programs(contract))
+	return doc
+
+
 def stage(item, field_key, value, question=None, label=None, form=None):
 	"""Place a value under the shape _collect expects: parent fields flat, child fields under their table,
 	a key-value answer as its own row.
