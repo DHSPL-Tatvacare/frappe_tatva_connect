@@ -243,6 +243,13 @@ def endpoint():
 		frappe.local.response_headers[header] = value
 
 
+def refuse_bearer_cmd():
+	"""auth_hooks: an OAuth token may not carry `cmd`, which Frappe runs before it reads the path nginx allowed."""
+	scheme = frappe.get_request_header("Authorization", "").split(" ")[0]
+	if scheme.lower() == "bearer" and frappe.form_dict.cmd:
+		raise frappe.PermissionError
+
+
 def normalise_mcp_response(response=None, request=None):
 	"""after_request twin of `normalise_partner_response`: a framework refusal answers in the envelope."""
 	try:

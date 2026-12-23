@@ -1389,9 +1389,8 @@ after_job = [
 # Authentication and authorization
 # --------------------------------
 
-# auth_hooks = [
-# 	"tatva_connect.auth.validate"
-# ]
+# A connected AI agent's OAuth token reaches the MCP endpoint only; nginx checks the path, this checks the `cmd` that would sidestep it.
+auth_hooks = ["tatva_connect.mcp.server.refuse_bearer_cmd"]
 
 # Automatically update python controller files with type annotations for this app.
 # export_python_type_annotations = True

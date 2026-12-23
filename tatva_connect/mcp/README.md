@@ -28,7 +28,9 @@ Frappe's own, so the call runs as that user under that user's permissions:
   discovery documents, client registration and login page (`frappe.integrations.oauth2`, OAuth
   Settings) do the rest, and the agent calls with a bearer token. Frappe honours that token on every
   endpoint, so nginx (`nginx/frappe.conf.template`) refuses a bearer token anywhere but `/mcp`, the
-  OAuth flow and `/.well-known/`. A connected agent reads and never writes.
+  OAuth flow and `/.well-known/`. Frappe also runs a `cmd` parameter ahead of the path,
+  so `server.refuse_bearer_cmd` (`auth_hooks`) refuses a bearer token that carries one. A connected
+  agent reads and never writes.
 - API key: `Authorization: token api_key:api_secret`, for scripts.
 
 There is no MCP role and no MCP user: any staff login may connect, which is the default allowed role
