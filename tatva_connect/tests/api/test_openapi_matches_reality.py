@@ -173,7 +173,8 @@ class TestOpenApiMatchesReality(unittest.TestCase):
 				documented = [v.upper() for v in path if v.lower() in
 				              ("get", "post", "put", "delete", "patch")]
 				self.assertEqual(
-					sorted(documented), sorted(verbs),
+					# frappe 16.6x adds QUERY to every GET method by itself; the spec documents only what we declare
+					sorted(documented), sorted(v for v in verbs if v != "QUERY"),
 					f"{dotted}: the spec documents {documented}, the code whitelists {verbs}",
 				)
 

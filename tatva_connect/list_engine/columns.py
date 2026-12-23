@@ -26,6 +26,7 @@ may have only one `override_doctype_class` entry and this file already holds it.
 Plan: docs/plans/list-view-cleanup/2026-07-31-listing-lead-column-and-row-click.md §5.
 """
 
+import frappe
 from crm.fcrm.doctype.crm_call_log.crm_call_log import CRMCallLog
 from crm.fcrm.doctype.crm_deal.crm_deal import CRMDeal
 from crm.fcrm.doctype.crm_lead.crm_lead import CRMLead
@@ -146,6 +147,16 @@ class TatvaCRMLead(ConvertFindsContact, LeadAssignmentGate, CRMLead):
 			"image",
 		]
 		return {"columns": columns, "rows": rows}
+
+	@property
+	def custom_patient_other_programs(self):
+		"""The patient's other grains, by mobile number; a property because frappe 16.63 limits virtual-field formulas to reading the document."""
+		if not self.mobile_no:
+			return ""
+		# authz-ok: tier-b — names only the vertical and program of the same patient's other leads, never a row
+		rows = frappe.get_all("CRM Lead", filters={"mobile_no": self.mobile_no, "name": ["!=", self.name or ""]},
+		                      fields=["custom_vertical", "custom_current_program"], ignore_permissions=True)
+		return "; ".join(sorted({f"{r.custom_vertical or '?'} / {r.custom_current_program or '?'}" for r in rows}))
 
 
 class TatvaCRMTask(TaskHeldByColumn, CRMTask):

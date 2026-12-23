@@ -7279,7 +7279,7 @@
   "name": "CRM Lead-custom_patient_other_programs",
   "no_copy": 0,
   "non_negative": 0,
-  "options": "(\"; \".join(sorted({(r.custom_vertical or \"?\") + \" / \" + (r.custom_current_program or \"?\") for r in frappe.get_all(\"CRM Lead\", filters={\"mobile_no\": doc.mobile_no, \"name\": [\"!=\", doc.name or \"\"]}, fields=[\"custom_vertical\",\"custom_current_program\"], ignore_permissions=True)}))) if doc.mobile_no else \"\"",
+  "options": null,
   "permlevel": 0,
   "placeholder": null,
   "precision": "2",
