@@ -53,8 +53,8 @@ Enforced by `tests/mcp/test_readonly_static.py`, which walks the syntax tree:
 ## The steward rules
 
 `tools.STEWARDSHIP` opens the manual an agent reads at `initialize` and from `get_guide`. It holds agents to Desk and
-self-serve answers only, bans every console and bypass, and names the System Manager as the only route past the
-screens. `tests/mcp/test_tools.py` fails if it is dropped. It mirrors the handbook's Acceptable Use Policy page.
+self-serve answers only, bans every console and bypass (a browser tool even to read a page), takes facts only from the
+server's own tools, and names the System Manager as the only route past the screens. `tests/mcp/test_tools.py` fails if it is dropped. It mirrors the handbook's Acceptable Use Policy page.
 
 ## Adding a tool
 

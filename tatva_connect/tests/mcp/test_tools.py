@@ -84,5 +84,6 @@ class TestStewardship(unittest.TestCase):
 		manual = tools.instructions()
 		self.assertTrue(manual.startswith(tools.STEWARDSHIP))
 		for rule in ("browser console", "bench console", "Customize Form is banned in production", "database migration",
-		             "approval process", "System Manager", "blackmail", "Claude in Chrome", "never a webhook", "Smart Setup"):
+		             "approval process", "System Manager", "blackmail", "Claude in Chrome", "never a webhook", "Smart Setup",
+		             "only looking", "get_record on CRM Workflow", "name the rule you are keeping"):
 			self.assertIn(rule, manual)
