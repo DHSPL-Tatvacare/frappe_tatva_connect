@@ -38,7 +38,7 @@ ENFORCED_APPS = ()
 # Security switches another app owns and ships permissive. Pinned on after_migrate, same reason as the ledger.
 APP_SECURITY_SETTINGS = {
 	# Insights queries the SITE DB directly, so with this OFF every Insights user reads every `tab*`, CRM Lead included.
-	"Insights Settings": {"enable_permissions": 1, "apply_user_permissions": 1},
+	"Insights Settings": {"enable_permissions": 1},
 }
 
 # Doctypes that must never load from a spreadsheet. `DataImport.validate_doctype` refuses on a falsy `allow_import` BEFORE any permission check and a System Manager does NOT bypass that line, so this one flag refuses a Data Import at save for every role; it is set through a Property Setter because these doctypes belong to the crm app, which is the override frappe reads itself (`utils/user.py` builds `can_import` from DocType rows AND Property Setter rows). CRM Lead loads through Lead Import (`lead_import/`), where every row obeys its contract.
@@ -216,10 +216,9 @@ _PERMLEVEL_1_FIELDS = {
 	),
 	"LMS Test Case": ("input", "expected_output"),
 	"LMS Program Member": ("full_name", "progress"),
-	# Two switches unbind Insights from this ledger, one authorises an outside embed, one copies tables onto the VM disk.
+	# One switch unbinds Insights from this ledger, one authorises an outside embed, one copies tables onto the VM disk.
 	"Insights Settings": (
 		"enable_permissions",
-		"apply_user_permissions",
 		"allowed_origins",
 		"enable_data_store",
 	),

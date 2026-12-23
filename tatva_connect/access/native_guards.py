@@ -597,19 +597,7 @@ def remove_crm_roles_from_user(user: str):
 	return _native(user)
 
 
-# --- Wiki (internal handbook, login-only) -------------------------------------------------------
-@frappe.whitelist()
-def get_revisions(wiki_page_name):
-	"""Legacy Wiki Page history. Native is allow_guest AND reads through `frappe.db.get_all`, which
-	bypasses the permission engine entirely — so neither the doctype matrix nor a has_permission hook
-	can reach it, and the full rendered content of every revision comes back to anyone who asks. Gate
-	on read of the page itself; dropping allow_guest is correct because no wiki URL here is public."""
-	_require_read("Wiki Page", wiki_page_name)
-	from wiki.wiki.doctype.wiki_page_revision.wiki_page_revision import get_revisions as _native
-
-	return _native(wiki_page_name)
-
-
+# --- Wiki (internal handbook, login-only; page-history guard archived 2026-12-23, wiki v3.7.0 deleted it) ---
 @frappe.whitelist()
 def list_change_requests(wiki_space: str, status: str | None = None):
 	"""Every change request in a space — title, description and author — from `frappe.get_all` with no

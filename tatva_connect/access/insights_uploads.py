@@ -2,9 +2,9 @@
 # See license.txt
 """Insights' spreadsheet import is off on this site.
 
-Four endpoints carry it: v3's `get_file_data` (preview) and `import_csv_data`, and v2's
-`get_columns_from_uploaded_file` and `import_csv`. Gating one leaves the rest answering — which is how
-a live `uploads` data source appeared on a site where this is off. All four are refused here instead.
+Two endpoints carry it: `get_file_data` (preview) and `import_csv_data`. Gating one leaves the other
+answering — which is how a live `uploads` data source appeared on a site where this is off. Both are
+refused here (Insights v3.52 deleted v2's two upload endpoints; their guards are archived).
 
 Why off: an imported table is named by the CLIENT and created with overwrite, so two people choosing
 the same name silently clobber each other; and the browser uploads with no parent record, leaving a
@@ -52,16 +52,4 @@ def get_file_data(filename: str):
 
 @frappe.whitelist()
 def import_csv_data(filename: str, tablename: str = ""):
-	_refuse(filename)
-
-
-@frappe.whitelist()
-def get_columns_from_uploaded_file(filename: str):
-	_refuse(filename)
-
-
-@frappe.whitelist()
-def import_csv(
-	table_label: str, table_name: str, filename: str, if_exists: str, columns: list, data_source: str
-):
 	_refuse(filename)

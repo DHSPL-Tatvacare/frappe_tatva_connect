@@ -165,16 +165,11 @@ override_whitelisted_methods = {
 	"crm.api.views.get_views": "tatva_connect.access.native_guards.get_views",
 	# VAPT hardening — Helpdesk (agent-only internal): the KB stats endpoint bypasses the engine (S.7).
 	"helpdesk.api.article.get_article_stats": "tatva_connect.access.native_guards.get_article_stats",
-	# VAPT hardening — Wiki (internal handbook): legacy page history is allow_guest and reads through a
-	# permission-bypassing query, so the doctype matrix cannot reach it; the wrapper gates on the page.
-	"wiki.wiki.doctype.wiki_page_revision.wiki_page_revision.get_revisions": "tatva_connect.access.native_guards.get_revisions",
-	# Every change request in any space, from get_all with no gate — the doctype matrix cannot reach it.
+	# Every change request in any space, from get_all with no gate (page-history and insights v2 upload guards archived in .archive/2026-12-23-upstream-removed-endpoints).
 	"wiki.frappe_wiki.doctype.wiki_change_request.wiki_change_request.list_change_requests": "tatva_connect.access.native_guards.list_change_requests",
 	# Insights spreadsheet import is off: client-named tables overwrite each other and the upload leaves a File nothing owns. The file layer is untouched.
 	"insights.api.get_file_data": "tatva_connect.access.insights_uploads.get_file_data",
 	"insights.api.import_csv_data": "tatva_connect.access.insights_uploads.import_csv_data",
-	"insights.api.data_sources.get_columns_from_uploaded_file": "tatva_connect.access.insights_uploads.get_columns_from_uploaded_file",
-	"insights.api.data_sources.import_csv": "tatva_connect.access.insights_uploads.import_csv",
 	# VAPT hardening — LMS (internal training, Mode 2): allow_guest + engine-bypass catalog reads; the
 	# wrapper NARROWS a non-privileged caller to what they are IN (access/lms_visibility.py) and strips
 	# the creator email from job details. Can't be locked via DocPerm (methods bypass the engine).
