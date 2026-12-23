@@ -363,6 +363,7 @@ AUTOMATIONS = [
 			"tatva_connect.notifications.events.on_call_missed",
 			"tatva_connect.notifications.events.sweep_reminders",
 			"tatva_connect.notifications.events.reset_reminder_stamps",
+			"tatva_connect.tasks.tasks.stamp_completed_on",  # ungated: rides the same CRM Task validate; Completed On is task data, switch or no switch
 			"tatva_connect.notifications.api.start_ours_off",  # ungated: a new person's row starts these notices off for email, switch or no switch
 			"tatva_connect.notifications.push.drain",
 			"tatva_connect.notifications.push.mark_pending",
