@@ -199,7 +199,7 @@ class TatvaCRMTask(TaskHeldByColumn, CRMTask):
 				"options": "User",
 				"width": "10rem",
 			},
-			{"label": "Completed On", "type": "Date", "key": "custom_completed_on", "width": "9rem"},
+			{"label": "Completed On", "type": "Datetime", "key": "custom_completed_on", "width": "9rem"},
 			{"label": "Created On", "type": "Datetime", "key": "creation", "width": "9rem"},
 			{"label": "Modified On", "type": "Datetime", "key": "modified", "width": "9rem"},
 		]
@@ -221,7 +221,9 @@ class TatvaCRMTask(TaskHeldByColumn, CRMTask):
 			"custom_followup_at",
 			"custom_scheduled_at",
 			"creation",
+			"owner",
 			"modified",
+			"modified_by",
 			"description",
 		]
 		return {"columns": columns, "rows": rows}

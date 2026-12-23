@@ -15,6 +15,16 @@ def completed_on(task):
 	return task.get("custom_completed_on") or (task.get("modified") if task.get("status") in CLOSED_STATUSES else None)
 
 
+def stamp_completed_on(doc, method=None):
+	"""CRM Task.validate — a task moving to Done records the moment; reopened, it clears."""
+	if doc.status == DONE_STATUS and doc.has_value_changed("status"):
+		# an import that brings its own completion (LeadSquared) keeps it
+		if not (doc.is_new() and doc.custom_completed_on):
+			doc.custom_completed_on = now_datetime()
+	elif doc.status not in CLOSED_STATUSES and doc.custom_completed_on:
+		doc.custom_completed_on = None
+
+
 def open_statuses() -> list:
 	"""Every task status that is not closed, read off the field's own options — an `in` the (status, due_date) index can serve, where `not in` scans."""
 	return [s for s in (frappe.get_meta("CRM Task").get_options("status") or "").split("\n") if s and s not in CLOSED_STATUSES]

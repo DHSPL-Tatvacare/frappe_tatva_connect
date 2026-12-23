@@ -472,7 +472,7 @@
       {
         "key": "custom_completed_on",
         "label": "Completed On",
-        "type": "Date",
+        "type": "Datetime",
         "width": "9rem"
       },
       {
@@ -504,7 +504,9 @@
       "custom_followup_at",
       "custom_scheduled_at",
       "creation",
+      "owner",
       "modified",
+      "modified_by",
       "description"
     ]
   },

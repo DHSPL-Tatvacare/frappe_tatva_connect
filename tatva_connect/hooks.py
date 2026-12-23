@@ -362,7 +362,8 @@ doc_events = {
 	"CRM Task": {
 		# (Automation engine fires from the wildcard router below - doc_events["*"] - not a per-doctype hook.)
 		# a task handed to a new assignee is theirs to be reminded about: the old assignee's reminder stamps clear
-		"validate": ["tatva_connect.notifications.events.reset_reminder_stamps"],
+		# a task moving to Done records when (Completed On); reopened, it clears
+		"validate": ["tatva_connect.notifications.events.reset_reminder_stamps", "tatva_connect.tasks.tasks.stamp_completed_on"],
 		# a task notes the last bulk action that created or changed it, as a lead does
 		"before_save": ["tatva_connect.notifications.batch.stamp"],
 		# a task printed with no Letter Head picked (SPA preview, printview, PDF) gets its grain's; Desk's print page keeps its own pick
