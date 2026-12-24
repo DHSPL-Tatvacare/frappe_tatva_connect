@@ -465,7 +465,7 @@ AUTOMATIONS = [
 		# The inbox Create Contact refusal is the seventh: only HD Settings' sender-only tick makes contacts from email, always on, no switch.
 		# The default ticket type guard is the eighth: the type every new ticket is born with stays on every business line, always on, no switch (locked by tests/helpdesk/test_masters_follow_the_ticket_line.py).
 		# The task print's Letter Head pick and its one-per-grain refusal are the ninth and tenth: presentation, always on, no switch (locked by tests/activity/test_task_print.py).
-		# A ticket's tasks following its merge and going with its delete are the eleventh and twelfth: the record's own integrity, always on, no switch (locked by tests/helpdesk/test_ticket_tasks.py).
+		# A ticket's tasks following its merge, following its agent and going with its delete are the eleventh to thirteenth: the record's own integrity, always on, no switch (locked by tests/helpdesk/test_ticket_tasks.py).
 		backs=[
 			"tatva_connect.access.xss_guard.sanitize_unterminated_tags",
 			"tatva_connect.access.link_scheme.guard_link_schemes",
@@ -478,6 +478,7 @@ AUTOMATIONS = [
 			"tatva_connect.activity.task_print.stamp_letter_head",
 			"tatva_connect.activity.task_print.refuse_same_grain",
 			"tatva_connect.helpdesk.tasks.follow_merge",
+			"tatva_connect.helpdesk.tasks.follow_holder",
 			"tatva_connect.helpdesk.tasks.drop_with",
 		],
 	),

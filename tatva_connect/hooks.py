@@ -514,6 +514,8 @@ doc_events = {
 		"on_update": [
 			# a person taken off a lead loses its share too
 			"tatva_connect.lead.assignment.withdraw_share",
+			# a ticket's open tasks follow it from the agent taken off to the one who holds it; frappe runs on_update on insert too
+			"tatva_connect.helpdesk.tasks.follow_holder",
 			"tatva_connect.access.record_access.on_assignment_change",
 			"tatva_connect.lead.checkin.on_pool_assignment",
 		],

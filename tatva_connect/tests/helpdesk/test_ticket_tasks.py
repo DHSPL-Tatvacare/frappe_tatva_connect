@@ -9,7 +9,9 @@ What is asserted:
   * Done records when, and reopening clears it;
   * a merge moves open tasks to the ticket that lives on, across business lines, and leaves finished ones;
   * a ticket with tasks can be deleted, and its tasks go with it;
-  * a separation hands a leaver's open ticket tasks to the next agent.
+  * a ticket handed to another agent takes the open tasks of the agent taken off, by helpdesk's own two calls; a second agent moves nothing;
+  * helpdesk's list page gets its columns, and each task's type and ticket by name;
+  * a separation hands over a leaver's open tasks, with their ticket or on their own.
 
 Run:
     bench --site dev.localhost run-tests --app tatva_connect \\
@@ -134,6 +136,45 @@ class TestTicketTasks(_TicketTaskCase):
 		self.assertFalse(frappe.db.exists(TASK, task))
 
 
+class TestTicketTasksFollowTheTicketsAgent(_TicketTaskCase):
+	def holder_of(self, task):
+		return frappe.db.get_value(TASK, task, "assigned_to")
+
+	def test_swapping_the_agent_moves_their_open_tasks_and_a_second_agent_moves_none(self):
+		from frappe.desk.form import assign_to
+		from helpdesk.api.doc import remove_assignments
+
+		third = an_agent("task-three")
+		task, finished = self.a_task().name, self.a_task(status="Done").name
+		specialist = self.a_task(assigned_to=third).name if not frappe.db.get_single_value("HD Settings", "restrict_tickets_by_agent_group") else None
+		frappe.db.set_value(TASK, task, "due_soon_notified_for", now_datetime())
+		assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [self.other]})
+		self.assertEqual(self.holder_of(task), self.agent, "a second agent beside the first moves nothing")
+		remove_assignments(TICKET, self.ticket, [self.agent])
+		self.assertEqual(self.holder_of(task), self.other)
+		self.assertIsNone(frappe.db.get_value(TASK, task, "due_soon_notified_for"), "the new agent is reminded afresh")
+		self.assertEqual(self.holder_of(finished), self.agent)
+		if specialist:
+			self.assertEqual(self.holder_of(specialist), third, "given to someone who never held the ticket")
+			given_back = self.a_task(assigned_to=self.agent).name
+			assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [third]})
+			self.assertEqual(self.holder_of(given_back), self.agent, "a task given to a former agent is not taken by one added beside")
+			remove_assignments(TICKET, self.ticket, [third])
+		remove_assignments(TICKET, self.ticket, [self.other])  # the desk removes first, then adds
+		self.assertEqual(self.holder_of(task), self.other, "nobody holds the ticket yet")
+		assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [third]})
+		self.assertEqual(self.holder_of(task), third)
+
+	def test_helpdesks_list_page_opens_with_its_columns_and_names(self):
+		from tatva_connect.helpdesk.lists import get_list_data
+
+		task = self.a_task().name
+		answer = frappe.call(get_list_data, doctype=TASK, filters={"name": task}, is_default=True)
+		self.assertEqual([c["key"] for c in answer["columns"]], ["task_type", "ticket", "due_date", "status", "assigned_to", "notes"])
+		self.assertEqual([r["name"] for r in answer["data"]], [task])
+		self.assertEqual(answer["_link_titles"][f"{TASK_TYPE}::{self.goodflip}"], "ZZ Call back")
+
+
 class TestASeparationHandsOverTicketTasks(_TicketTaskCase):
 	def tearDown(self):
 		# Each hand-over row commits alone, so every fixture is deleted, never rolled back.
@@ -149,8 +190,10 @@ class TestASeparationHandsOverTicketTasks(_TicketTaskCase):
 
 	def test_a_leavers_open_tasks_go_to_the_next_agent_and_finished_ones_stay(self):
 		task, finished = self.a_task().name, self.a_task(status="Done").name
+		self.assertNotIn(TASK, separation.held(self.agent), "a ticket of theirs carries its tasks")
+		assignment.assign(TICKET, self.ticket, self.other)
+		frappe.db.set_value("ToDo", {"reference_type": TICKET, "reference_name": self.ticket, "allocated_to": self.agent}, "status", "Closed")  # a task left on a ticket they no longer hold
 		self.assertEqual(separation.held(self.agent).get(TASK), {task})
-		assignment.assign(TICKET, self.ticket, self.other)  # the ticket moves first, as a separation orders it
 		frappe.db.commit()
 		out = separation._DOORS[TASK](TASK, [task], self.other, self.agent)
 		self.assertEqual((out["succeeded"], out["failed"]), (1, 0))

@@ -73,6 +73,20 @@ def follow_merge(ticket, method=None):
 		frappe.db.set_value(TASK, {"ticket": ticket.name, "status": OPEN}, "ticket", target)  # authz-ok: tier-a — inside the merge, which asked write on both tickets
 
 
+def follow_holder(todo, method=None):
+	"""ToDo on_update, which frappe runs on insert too: an agent taken off a ticket leaves their open tasks to its newest holder, or to the next one when nobody holds it (helpdesk removes, then adds). An agent added beside another moves nothing."""
+	if todo.reference_type != TICKET or todo.status not in ("Open", "Cancelled") or not todo.has_value_changed("status"):
+		return
+	rows = frappe.get_all("ToDo", filters={"reference_type": TICKET, "reference_name": todo.reference_name},  # authz-ok: tier-a — inside the assignment, which asked the ticket's permission
+	                      fields=["allocated_to", "status"], order_by="creation desc")
+	holders = [r.allocated_to for r in rows if r.status == "Open"]
+	left = {todo.allocated_to} if todo.status == "Cancelled" else {r.allocated_to for r in rows if r.status == "Cancelled"} if len(holders) == 1 else set()
+	left -= set(holders)
+	if holders and left:
+		frappe.db.set_value(TASK, {"ticket": todo.reference_name, "status": OPEN, "assigned_to": ["in", list(left)]},  # authz-ok: tier-a — same
+		                    {"assigned_to": holders[0], **dict.fromkeys(REMINDER_STAMPS)})
+
+
 def drop_with(ticket, method=None):
 	"""HD Ticket on_trash: a deleted ticket takes its tasks with it; frappe would otherwise refuse the delete for the link."""
 	for name in frappe.get_all(TASK, filters={"ticket": ticket.name}, pluck="name"):  # authz-ok: tier-a — inside the ticket's own delete, which asked its permission

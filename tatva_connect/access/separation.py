@@ -55,12 +55,12 @@ def _closed(doctype):
 
 
 def _drop_tasks_that_follow(found):
-	"""A task whose lead is moving goes with it (`tasks.on_lead_reassignment_handover`), so it is not work of its own."""
-	if not found.get("CRM Task") or not found.get("CRM Lead"):
-		return
-	following = frappe.get_all("CRM Task", filters={"name": ["in", list(found["CRM Task"])], "reference_doctype": "CRM Lead",  # authz-ok: tier-b — gated by the caller
-	                                                "reference_docname": ["in", list(found["CRM Lead"])]}, pluck="name")
-	found["CRM Task"] -= set(map(cstr, following))
+	"""A task whose lead or ticket is moving goes with it (`tasks.on_lead_reassignment_handover`, `helpdesk.tasks.follow_holder`), so it is not work of its own."""
+	for task_dt, parent, field, extra in (("CRM Task", "CRM Lead", "reference_docname", {"reference_doctype": "CRM Lead"}), (TASK, "HD Ticket", "ticket", {})):
+		if not found.get(task_dt) or not found.get(parent):
+			continue
+		following = frappe.get_all(task_dt, filters={"name": ["in", list(found[task_dt])], field: ["in", list(found[parent])], **extra}, pluck="name")  # authz-ok: tier-b — gated by the caller
+		found[task_dt] -= set(map(cstr, following))
 
 
 def groups(user):
