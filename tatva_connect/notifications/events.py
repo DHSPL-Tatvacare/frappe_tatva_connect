@@ -81,6 +81,9 @@ def sweep_reminders():
 		return
 	for bell_type in _REMINDERS:
 		_remind(bell_type)
+	from tatva_connect.notifications import ticket_tasks
+
+	ticket_tasks.sweep()  # it catches its own errors, so it runs before the two below, whose reads may raise
 	_remind_moving()
 	_remind_waiting()
 
@@ -207,7 +210,13 @@ def _tell_waiting(manager, due):
 
 
 def _remind(bell_type):
-	"""Due soon reads ahead by the longest lead any rep may pick, then keeps each rep's own window; overdue reads back to the floor."""
+	"""Each rep's lead tasks in this reminder's window, as one notice."""
+	for rep, due, until, after in due_by_person(bell_type, _pending):
+		_tell(bell_type, rep, due, _task_list_route(bell_type, rep, until, after))
+
+
+def due_by_person(bell_type, pending):
+	"""(person, their due tasks, window end, window start), `pending` naming the table; due soon reads ahead by the longest lead anyone may pick, then keeps each person's own window; overdue reads back to the floor."""
 	now = now_datetime()
 	soon = bell_type == TASK_DUE_SOON
 	if soon:
@@ -215,14 +224,14 @@ def _remind(bell_type):
 	else:
 		before, after = now, add_to_date(now, minutes=-_OVERDUE_FLOOR_MINUTES)
 	by_rep = defaultdict(list)
-	for task in _pending(bell_type, before, after):
+	for task in pending(bell_type, before, after):
 		by_rep[task.assigned_to].append(task)
 	leads = _leads(list(by_rep)) if soon and by_rep else {}
 	for rep, tasks in by_rep.items():
 		until = add_to_date(now, minutes=leads[rep]) if soon else before
 		due = [t for t in tasks if t.due_date <= until]
 		if due:
-			_tell(bell_type, rep, due, _task_list_route(bell_type, rep, until, after))
+			yield rep, due, until, after
 
 
 def _task_list_route(bell_type, rep, before, after) -> str:
@@ -260,15 +269,16 @@ def reset_reminder_stamps(doc, method=None):
 
 def _pending(bell_type, before, after):
 	"""Open assigned tasks due inside the window whose stamp does not already name that due date, so a rescheduled task is told again; oldest first."""
-	Task = frappe.qb.DocType("CRM Task")
-	stamp = Task[_REMINDERS[bell_type][0]]
-	window = [["due_date", "<=", before], ["due_date", ">", after]]
+	return unstamped("CRM Task", _REMINDERS[bell_type][0], before, after, [["status", "in", open_statuses()], ["assigned_to", "is", "set"]],
+	                 ["name", "title", "assigned_to", "due_date", "reference_doctype", "reference_docname"])
+
+
+def unstamped(doctype, stamp_field, before, after, filters, fields):
+	"""The capped read every task reminder shares: rows matching `filters` due in the window and not yet told for that due date."""
+	Task = frappe.qb.DocType(doctype)
+	stamp = Task[stamp_field]
 	return (
-		frappe.qb.get_query(
-			"CRM Task",
-			fields=["name", "title", "assigned_to", "due_date", "reference_doctype", "reference_docname"],
-			filters=[["status", "in", open_statuses()], ["assigned_to", "is", "set"], *window],
-		)
+		frappe.qb.get_query(doctype, fields=fields, filters=[*filters, ["due_date", "<=", before], ["due_date", ">", after]])
 		.where(stamp.isnull() | (stamp != Task.due_date))
 		.orderby(Task.due_date)
 		.limit(_RUN_CAP)

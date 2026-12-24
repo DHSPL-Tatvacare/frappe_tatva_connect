@@ -36,10 +36,10 @@ class TestWorkflowRowVisibility(IntegrationTestCase):
 		from tatva_connect import hooks
 
 		hooked = set(hooks.permission_query_conditions) & set(hooks.has_permission)
-		# The picklist clamp is a grain filter and `lms_permissions` scopes LMS, so neither is registered.
-		outside = {"CRM Picklist Value", "LMS Batch", "LMS Program", "LMS Quiz"}
-		for dt in ("LMS Batch", "LMS Program", "LMS Quiz"):
-			self.assertIn(dt, hooked, f"{dt} is exempt from the registry because lms_permissions scopes it — and it no longer does")
+		# The picklist clamp is a grain filter, `lms_permissions` scopes LMS and Helpdesk's ticket rule scopes a ticket's tasks, so none is registered.
+		outside = {"CRM Picklist Value", "LMS Batch", "LMS Program", "LMS Quiz", "HD Ticket Task"}
+		for dt, scoped_by in {"LMS Batch": "lms_permissions", "LMS Program": "lms_permissions", "LMS Quiz": "lms_permissions", "HD Ticket Task": "its ticket's own rule"}.items():
+			self.assertIn(dt, hooked, f"{dt} is exempt from the registry because {scoped_by} scopes it — and it no longer does")
 		missing = sorted((hooked - outside) - set(visibility.SCOPED))
 		self.assertEqual(missing, [], f"hooked in hooks.py but never declared: {missing}")
 		unhooked = sorted(set(visibility.SCOPED) - hooked)

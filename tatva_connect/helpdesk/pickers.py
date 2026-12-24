@@ -2,6 +2,7 @@
 import frappe
 
 from tatva_connect.api.list_link_titles import get_doc_link_titles
+from tatva_connect.helpdesk import tasks
 from tatva_connect.taxonomy import grain
 
 TICKET = "HD Ticket"
@@ -9,10 +10,10 @@ TICKET = "HD Ticket"
 
 @frappe.whitelist()
 def ticket_pickers(name):
-	"""One call per ticket load: `filters` per Link field whose master carries grain columns, and `titles` for the values the ticket holds."""
+	"""One call per ticket load: `filters` per Link field whose master carries grain columns, `titles` for the values the ticket holds, and `task_type` for the type picker of its tasks."""
 	frappe.has_permission(TICKET, "read", doc=name, throw=True)
 	axes = grain.own_of(frappe.get_cached_doc(TICKET, name))
-	return {"filters": grain_filters(axes), "titles": get_doc_link_titles(TICKET, name)}
+	return {"filters": grain_filters(axes), "titles": get_doc_link_titles(TICKET, name), "task_type": tasks.type_filters(axes)}
 
 
 @frappe.whitelist()

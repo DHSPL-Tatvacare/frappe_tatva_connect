@@ -47,7 +47,7 @@ PICKLIST_VALUE = "CRM Picklist Value"
 # EARNED BY BEING OFFERED, never by the shape of a key — nothing here parses one. A `::` key is NOT the
 # test: many doctypes carry one and only these mean a grain repeat (see NOT_LABEL_IDENTIFIED).
 # The ticket masters a business line owns repeat a label once per line, as a picklist value does.
-TICKET_MASTERS = ("HD Ticket Sub Type", "HD Ticket Bucket", "HD Ticket Resolution Reason")
+TICKET_MASTERS = ("HD Ticket Sub Type", "HD Ticket Bucket", "HD Ticket Resolution Reason", "HD Ticket Task Type")
 COMPOSITE = (LEAD_STAGE, TASK_TYPE, PICKLIST_VALUE, *TICKET_MASTERS)
 
 # The other composite-keyed masters, and why each is deliberately NOT label-identified. Declared HERE and

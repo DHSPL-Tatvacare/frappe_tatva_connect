@@ -494,6 +494,12 @@ def scope(query, doctype, table, user=None):
 	return query if criterion is None else query.where(criterion)
 
 
+def child_condition(doctype, column, parent, user=None):
+	"""The `permission_query_conditions` of a doctype seen exactly when its parent is; "" when the parent's own list is unrestricted for this user."""
+	user = user or frappe.session.user
+	return f"`tab{doctype}`.`{column}` in {_visible_parent_subquery(parent, user)}" if match_conditions(parent, user) else ""
+
+
 def _visible_parent_subquery(parent, user):
 	"""The parent rows this user may read, as a SQL '(select name ...)', for `ViaParent`. Same gate as
 	`match_conditions`, shaped as a string because a PQC hook returns SQL, not a criterion."""

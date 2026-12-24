@@ -13,6 +13,7 @@ from frappe.utils.background_jobs import get_queue_list, is_job_enqueued
 from tatva_connect import bulk_actions, bulk_actions_run, job_feed
 from tatva_connect.access import entitlement
 from tatva_connect.authoring.lifecycle import ACTIVE, PUBLISHED
+from tatva_connect.helpdesk import TASK, tasks
 from tatva_connect.lead import assignment
 from tatva_connect.lead.assignment_rule import on_leave
 from tatva_connect.notifications import batch
@@ -34,7 +35,7 @@ _STATUS_MASTER = {"CRM Lead": "CRM Lead Status", "CRM Deal": "CRM Deal Status"}
 # -- what the user holds ----------------------------------------------------------------------------------------
 
 def held(user):
-	"""{doctype: {name}} of the user's open work: an open assignment, an open lead or deal they own, an open task in their name."""
+	"""{doctype: {name}} of the user's open work: an open assignment, an open lead or deal they own, an open task in their name, on a lead or a ticket."""
 	found = defaultdict(set)
 	for t in frappe.get_all("ToDo", filters={"allocated_to": user, "status": "Open", "reference_type": ["is", "set"]},  # authz-ok: tier-b — every caller asked the separation's own permission
 	                        fields=["reference_type", "reference_name"]):
@@ -43,6 +44,7 @@ def held(user):
 		found[dt].update(map(cstr, frappe.get_all(dt, filters={field: user, "status": ["not in", _closed(dt)]}, pluck="name")))  # authz-ok: tier-b — gated by the caller
 	# cstr: a task name is an int, and its ToDo stores it as text.
 	found["CRM Task"].update(map(cstr, frappe.get_all("CRM Task", filters={"assigned_to": user, "status": ["not in", CLOSED_STATUSES]}, pluck="name")))  # authz-ok: tier-b — gated by the caller
+	found[TASK].update(frappe.get_all(TASK, filters={"assigned_to": user, "status": tasks.OPEN}, pluck="name"))  # authz-ok: tier-b — gated by the caller
 	_drop_tasks_that_follow(found)
 	return {dt: names for dt, names in found.items() if names}
 
@@ -113,7 +115,7 @@ def cleanup_counts(user):
 def plan(doc, current):
 	"""Give each group of open work with no row its own, assigned to Reassign To; a new separation also gets its cleanup steps."""
 	planned = {(row.ref_doctype, _grain(row)) for row in doc.work}
-	order = {"CRM Lead": 0, "CRM Deal": 1, "HD Ticket": 2}
+	order = {"CRM Lead": 0, "CRM Deal": 1, "HD Ticket": 2, TASK: 3}
 	for (dt, grain), names in sorted(current.items(), key=lambda kv: (order.get(kv[0][0], 9), kv[0])):
 		if (dt, grain) in planned:
 			continue
@@ -384,7 +386,19 @@ def _helpdesk_assign(doctype, names, to, departing):
 	return bulk_actions_run._summary(names, succeeded, failed, why)
 
 
-_DOORS = {"HD Ticket": _helpdesk_assign}
+def _ticket_task_assign(doctype, names, to, departing):
+	"""Each ticket task to the new agent through its own save, which refuses anyone who cannot open the ticket."""
+	def hand_over(name):
+		task = frappe.get_doc(doctype, name)
+		task.assigned_to = to
+		task.save()
+
+	why = {}
+	succeeded, failed = bulk_actions_run._per_row(doctype, names, hand_over, "separation hand-over", why=why)
+	return bulk_actions_run._summary(names, succeeded, failed, why)
+
+
+_DOORS = {"HD Ticket": _helpdesk_assign, TASK: _ticket_task_assign}
 
 
 # -- cleanup, each through the record's own save --------------------------------------------------------------------

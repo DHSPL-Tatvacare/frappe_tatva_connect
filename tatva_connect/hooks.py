@@ -242,6 +242,8 @@ permission_query_conditions = {
 	"CRM Workflow Version": "tatva_connect.workflow_engine.permissions.get_version_permission_query_conditions",
 	# Smart Views: restrictive backstop — the SAME predicate the SPA endpoints grant through (smartview/permissions.py), so Desk can never see more than the app door.
 	"CRM Smart View": "tatva_connect.smartview.permissions.get_smart_view_permission_query_conditions",
+	# A ticket's task is listed exactly when its ticket is, by helpdesk's own ticket rule.
+	"HD Ticket Task": "tatva_connect.helpdesk.tasks.get_task_permission_query_conditions",
 	# LMS (audit Aug'26 F1/F4/F5/F7/F9): internal training is membership-scoped, never `published`. These
 	# three ALSO close the child-table reads — frappe resolves a Batch Course / LMS Program Member /
 	# LMS Program Course list against the PARENT and applies the parent's conditions (database/query.py:275,
@@ -263,6 +265,7 @@ has_permission = {
 	"CRM Workflow Version": "tatva_connect.workflow_engine.permissions.has_version_permission",
 	"FCRM Note": "tatva_connect.notes.permissions.has_note_permission",
 	"WhatsApp Message": "tatva_connect.whatsapp.permissions.has_whatsapp_message_permission",
+	"HD Ticket Task": "tatva_connect.helpdesk.tasks.has_task_permission",
 	"Tatva Lead Allocation Fact": "tatva_connect.tatva_analytics.permissions.has_fact_permission",
 	"Tatva Shift Activity Fact": "tatva_connect.tatva_analytics.permissions.has_fact_permission",
 	# Smart Views: deny-only; write/share/delete are the owner's, and frappe's DocShare fallback (run AFTER this) admits share holders.
@@ -557,7 +560,7 @@ doc_events = {
 	# An availability change made in Helpdesk is a check-in row; inert without helpdesk, as the HD Ticket override above is.
 	"HD Agent": {"on_update": "tatva_connect.lead.checkin.from_helpdesk"},
 	# A record change reaches each record action that follows it, such as a closed ticket resolving its Jira issues.
-	"HD Ticket": {"on_update": "tatva_connect.record_actions.on_update"},
+	"HD Ticket": {"on_update": ["tatva_connect.record_actions.on_update", "tatva_connect.helpdesk.tasks.follow_merge"], "on_trash": "tatva_connect.helpdesk.tasks.drop_with"},
 }
 
 # Safety-net: re-sync every account's templates every 6h so the local mirror stays current (the manual Sync button stays real-time).
