@@ -172,6 +172,11 @@ def quick_filter_fields(doctype):
 	return [{**f.descriptor(), "options": paired(f)} for f in derived.for_doctype(doctype)]
 
 
+def conditions(doctype, field, value):
+	"""One derived filter as native conditions, for a list the CRM does not serve: the operators, and what each means, stay `_predicate`'s."""
+	return ListRequest({"doctype": doctype})._predicate(field, value, [])
+
+
 def _native(kwargs):
 	from crm.api.doc import get_data as native
 

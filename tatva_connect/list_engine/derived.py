@@ -706,7 +706,10 @@ def _corpus(field, snap, unrepresentable=None):
 	for source in field.depends_on:
 		fieldtype, options = domain_of(field.doctype, source)
 		rejected = []
-		per_column.append(_probe_values(fieldtype, options, _literals(field, source, snap), rejected))
+		values = _probe_values(fieldtype, options, _literals(field, source, snap), rejected)
+		df = frappe.get_meta(field.doctype).get_field(source)
+		# A mandatory column never holds the empty case, so it has no such boundary.
+		per_column.append([v for v in values if v not in (None, "")] if df and df.reqd else values)
 		if unrepresentable is not None:
 			unrepresentable.extend((source, literal) for literal in rejected)
 	combinations = [

@@ -167,6 +167,8 @@ class TestEveryDeclaredField(FrappeTestCase):
 
 	def test_every_registered_derived_field_verifies(self):
 		for field in derived.registered():
+			if field.doctype == "HD Ticket Task":
+				continue  # its probe rows need a real ticket, so it is proven in tests/helpdesk/test_ticket_tasks.py
 			with self.subTest(f"{field.doctype}.{field.fieldname}"):
 				self.assertEqual(derived.verify(field, defaults=_defaults_for(field.doctype)), [])
 

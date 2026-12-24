@@ -130,8 +130,9 @@ def get_quick_filters(doctype: str, show_customer_portal_fields: bool = False) -
 	from helpdesk.api.doc import get_quick_filters as stock
 
 	from tatva_connect.api.task_lenses import link_queries
+	from tatva_connect.helpdesk.lists import quick_filters
 
-	filters = link_queries(stock(doctype, show_customer_portal_fields))
+	filters = link_queries(stock(doctype, show_customer_portal_fields)) + quick_filters(doctype)
 	if doctype == "Contact":
 		meta = frappe.get_meta(doctype)
 		# The title and the search fields the Contact meta declares, so the filters follow the Property Setter.

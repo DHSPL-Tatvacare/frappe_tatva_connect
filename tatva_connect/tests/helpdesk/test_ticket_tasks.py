@@ -10,7 +10,7 @@ What is asserted:
   * a merge moves open tasks to the ticket that lives on, across business lines, and leaves finished ones;
   * a ticket with tasks can be deleted, and its tasks go with it;
   * a ticket handed to another agent takes the open tasks of the agent taken off, by helpdesk's own two calls; a second agent moves nothing;
-  * helpdesk's list page gets its columns, and each task's type and ticket by name;
+  * helpdesk's list page gets its columns, and each task's type and ticket by name; Task Status shows and filters the same tasks;
   * a separation hands over a leaver's open tasks, with their ticket or on their own.
 
 Run:
@@ -28,6 +28,7 @@ from tatva_connect.lead import assignment
 from tatva_connect.tests.workflow_engine import fixtures as fx
 
 GOODFLIP = ("Goodflip", "India", "Inside-Sales")
+LABEL = f"ZZ Task type {frappe.generate_hash(length=6)}"  # its own name, so a bench with a type of the same name does not collide
 ANAYA = ("Goodflip-Care", "Anaya", "Nivolumab")
 
 
@@ -45,9 +46,9 @@ class _TicketTaskCase(IntegrationTestCase):
 		for axes in (GOODFLIP, ANAYA):
 			if not frappe.db.exists("CRM Grain", "::".join(axes)):
 				raise cls.skipTest(cls, f"this bench has no grain {'::'.join(axes)}")
-		cls.agent, cls.other = an_agent("task-one"), an_agent("task-two")
 
 	def setUp(self):
+		self.agent, self.other = an_agent("task-one"), an_agent("task-two")  # per test: the rollback takes them too
 		self.any_line, self.goodflip, self.anaya = (self.a_type(axes) for axes in (("", "", ""), GOODFLIP, ANAYA))
 		self.ticket = self.a_ticket(GOODFLIP)
 		assignment.assign(TICKET, self.ticket, self.agent)  # so the agent opens it whether or not tickets are restricted
@@ -58,7 +59,7 @@ class _TicketTaskCase(IntegrationTestCase):
 
 	def a_type(self, axes):
 		vertical, group, program = axes
-		return frappe.get_doc({"doctype": TASK_TYPE, "label": "ZZ Call back", "vertical": vertical, "group": group, "program": program}).insert().name
+		return frappe.get_doc({"doctype": TASK_TYPE, "label": LABEL, "vertical": vertical, "group": group, "program": program}).insert().name
 
 	def a_ticket(self, axes):
 		return frappe.get_doc({"doctype": TICKET, "subject": "ZZ task probe", "raised_by": "task.probe@example.test",
@@ -100,7 +101,7 @@ class TestTicketTasks(_TicketTaskCase):
 			self.a_task()
 
 	def test_the_picker_and_the_save_offer_the_same_types(self):
-		offered = set(frappe.get_all(TASK_TYPE, filters={**ticket_pickers(self.ticket)["task_type"], "label": "ZZ Call back"}, pluck="name"))
+		offered = set(frappe.get_all(TASK_TYPE, filters={**ticket_pickers(self.ticket)["task_type"], "label": LABEL}, pluck="name"))
 		self.assertEqual(offered, {self.goodflip, self.any_line})
 		self.a_task(task_type=self.any_line)
 		self.assertRaises(frappe.ValidationError, self.a_task, task_type=self.anaya)
@@ -121,6 +122,7 @@ class TestTicketTasks(_TicketTaskCase):
 	def test_a_merge_across_lines_moves_open_tasks_and_leaves_finished_ones(self):
 		from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket
 
+		frappe.db.set_single_value("HD Settings", "skip_email_workflow", 1)  # helpdesk's own switch: a merge replies to the customer by email
 		still_open, finished = self.a_task().name, self.a_task(status="Done").name
 		target = self.a_ticket(ANAYA)
 		merge_ticket(self.ticket, target)
@@ -170,9 +172,28 @@ class TestTicketTasksFollowTheTicketsAgent(_TicketTaskCase):
 
 		task = self.a_task().name
 		answer = frappe.call(get_list_data, doctype=TASK, filters={"name": task}, is_default=True)
-		self.assertEqual([c["key"] for c in answer["columns"]], ["task_type", "ticket", "due_date", "status", "assigned_to", "notes"])
+		self.assertEqual([c["key"] for c in answer["columns"]], ["task_type", "ticket", "due_date", "due_state", "assigned_to", "notes"])
 		self.assertEqual([r["name"] for r in answer["data"]], [task])
-		self.assertEqual(answer["_link_titles"][f"{TASK_TYPE}::{self.goodflip}"], "ZZ Call back")
+		self.assertEqual(answer["_link_titles"][f"{TASK_TYPE}::{self.goodflip}"], LABEL)
+
+
+	def test_task_status_reads_and_filters_the_same_tasks(self):
+		from tatva_connect.helpdesk.lists import get_list_data
+		from tatva_connect.list_engine import derived
+
+		field = derived.get(TASK, "due_state")
+		self.assertEqual(derived.verify(field, defaults={"ticket": self.ticket, "task_type": self.goodflip, "assigned_to": self.agent}), [])
+		late, later, done = self.a_task(due_date=add_to_date(now_datetime(), hours=-1)).name, self.a_task(due_date=add_to_date(now_datetime(), days=3)).name, self.a_task(status="Done").name
+		columns = [{"label": "Task Status", "type": "Select", "key": "due_state", "width": "9rem"}, {"label": "Task", "type": "Data", "key": "task_type", "width": "9rem"}]
+
+		def listed(operator, value, **asked):
+			answer = frappe.call(get_list_data, doctype=TASK, filters=[["ticket", "=", self.ticket], ["due_state", operator, value]], **(asked or {"is_default": True}))
+			self.assertEqual(answer["total_count"], len(answer["data"]))
+			return {r["name"]: r["due_state"] for r in answer["data"]}
+
+		self.assertEqual(listed("=", "Overdue"), {late: "Overdue"})
+		self.assertEqual(listed("in", ["Overdue", "Completed"]), {late: "Overdue", done: "Completed"})
+		self.assertEqual(listed("!=", "Overdue", columns=columns), {later: "Upcoming", done: "Completed"}, "and with a reader's own saved columns")
 
 
 class TestASeparationHandsOverTicketTasks(_TicketTaskCase):
