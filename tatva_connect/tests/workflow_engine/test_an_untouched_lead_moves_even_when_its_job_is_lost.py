@@ -1,6 +1,8 @@
 # Copyright (c) 2026, TatvaCare and Contributors
 # See license.txt
-"""A lead whose rep has not worked it (no started task, no outbound call) moves to another rep at the time saved on its journey, even when Redis lost the job (DA54)."""
+"""A lead whose rep has not worked it (no started task, no outbound call) moves to another rep at the time saved on its journey, even when Redis lost the job (DA54).
+
+A ticket moves the same way unless its agent replied or changed its status (RED before: Reassign after did nothing on a ticket)."""
 
 import datetime
 import time
@@ -8,12 +10,16 @@ from unittest.mock import patch
 from urllib.parse import unquote
 
 import frappe
+from frappe.cache_manager import clear_doctype_map
 from frappe.tests import freeze_time
 from frappe.utils.background_jobs import create_job_id, get_queue
 from frappe.utils.data import convert_utc_to_system_timezone
 
+from tatva_connect.automation import actions
+from tatva_connect.helpdesk import TICKET
 from tatva_connect.lead import assignment, routing
-from tatva_connect.notifications import batch, dispatch
+from tatva_connect.notifications import batch, dispatch, events
+from tatva_connect.taxonomy import grain
 from tatva_connect.tests.notifications import tick_bell
 from tatva_connect.tests.workflow_engine import fixtures as fx
 from tatva_connect.workflow_engine import ENGINE_SWITCH, wakeups
@@ -163,3 +169,85 @@ class TestAnUntouchedLeadMovesEvenWhenItsJobIsLost(fx.PoolTestCase):
 			self.assertEqual(notice["subject"], f"{count} {'lead' if count == 1 else 'leads'} moved to another rep, not worked in time")
 			opens = unquote(notice["link"] or "") if count > 1 else notice["document_name"]
 			self.assertTrue(all(lead in opens for lead in lost[rep]), "it opens exactly the leads moved off this rep")
+
+
+class TestAnUnworkedTicketMovesToTheNextAgent(fx.PoolTestCase):
+	@classmethod
+	def setUpClass(cls):
+		cls.addClassCleanup(clear_doctype_map, "Assignment Rule", TICKET)
+		cls.addClassCleanup(frappe.clear_document_cache, "HD Settings", "HD Settings")
+		super().setUpClass()
+		settings = frappe.get_single("HD Settings")
+		settings.update({"skip_email_workflow": 1, "auto_update_status": 0, "restrict_tickets_by_agent_group": 0})  # a reply sends no mail and moves no status
+		settings.save(ignore_permissions=True)  # authz-ok: tier-c — test fixture
+		cls.agents = {fx.agent("move-agent"), fx.agent("move-agent")}
+		tick_bell(*cls.agents)
+		cls.pool = fx.ticket_pool([(user, 1, None) for user in cls.agents])
+
+	def setUp(self):
+		super().setUp()
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.lead, self.ticket = fx.leads(1)[0], fx.ticket()
+		self.run_name = fx.journey(self.lead)
+		self.addCleanup(routing._stop_reassign, self.run_name)  # a check left booked would join the next test's warning
+		with freeze_time(fx.at(fx.MONDAY, 10)):
+			self.agent = fx.distribute_ticket(self.pool, self.ticket, reassign_after=AFTER, journey=self.run_name)
+		(self.other,) = self.agents - {self.agent}
+
+	def _check(self, hour, minute):
+		fx.set_switch(ENGINE_SWITCH, 1)
+		try:
+			with freeze_time(fx.at(fx.MONDAY, hour, minute)):
+				routing.reassign_if_untouched(self.run_name)
+		finally:
+			fx.set_switch(ENGINE_SWITCH, 0)
+
+	def _holders(self):
+		return assignment.current_assignees(TICKET, self.ticket)
+
+	def _told(self, user, kind):
+		return frappe.get_all("Notification Log", {"for_user": user, "type": kind, "document_type": TICKET, "document_name": self.ticket}, pluck="subject")
+
+	def test_the_ticket_moves_until_its_limit_and_each_agent_it_leaves_is_told(self):
+		with patch.object(dispatch, "armed", return_value=True):
+			self._check(10, 31)
+			self.assertEqual(self._holders(), [self.other])
+			self.assertEqual(len(self._told(self.agent, dispatch.LEAD_MOVED)), 1)
+			self.assertIn("another agent", self._told(self.agent, dispatch.LEAD_MOVED)[0])
+			self._check(11, 2)
+			self.assertEqual(self._holders(), [self.agent])
+			self._check(11, 33)
+		self.assertEqual(self._holders(), [self.other])
+		self.assertIsNone(frappe.db.get_value("CRM Workflow Journey", self.run_name, "reassign_at"), "three moves are the limit when the node sets none")
+		self.assertEqual(assignment.current_assignees("CRM Lead", self.lead.name), [], "the run's lead is never touched")
+
+	def test_the_agents_reply_ends_the_checks(self):
+		with freeze_time(fx.at(fx.MONDAY, 10, 10)):
+			frappe.set_user(self.agent)
+			frappe.get_doc(TICKET, self.ticket).reply_via_agent(message="On it")
+			frappe.set_user("Administrator")
+		self._check(10, 31)
+		self.assertEqual(self._holders(), [self.agent])
+		self.assertIsNone(frappe.db.get_value("CRM Workflow Journey", self.run_name, "reassign_at"))
+
+	def test_it_never_moves_to_an_agent_not_entitled_to_its_line(self):
+		grain.stamp(ticket := frappe.get_doc(TICKET, self.ticket), tuple(fx.GRAIN[axis] for axis in grain.AXES))
+		ticket.save(ignore_permissions=True)  # authz-ok: tier-c — test fixture, the ticket's line set after it was given out
+		self._check(10, 31)
+		self.assertEqual(self._holders(), [self.agent])
+
+	def test_the_agent_is_warned_once_before_it_moves(self):
+		fx.set_switch(ENGINE_SWITCH, 1)
+		self.addCleanup(fx.set_switch, ENGINE_SWITCH, 0)
+		# The sweep commits per person; held here so the class rollback still clears what it wrote.
+		with patch.object(dispatch, "armed", return_value=True), patch.object(frappe.db, "commit"), freeze_time(fx.at(fx.MONDAY, 10, 25)):
+			events._remind_moving()
+			events._remind_moving()
+		self.assertEqual(len(self._told(self.agent, dispatch.LEAD_MOVING_SOON)), 1)
+
+	def test_a_check_booked_before_the_record_was_stored_is_its_leads(self):
+		before = frappe._dict(subject_name=self.lead.name, reassign_doctype=None, reassign_name=None)
+		self.assertEqual(routing.reassign_record(before), ("CRM Lead", self.lead.name))
+
+	def test_what_a_node_may_reassign_is_what_routing_can_judge(self):
+		self.assertEqual(set(actions.REASSIGNABLE), set(routing._HELD))

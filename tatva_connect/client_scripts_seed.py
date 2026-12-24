@@ -62,6 +62,7 @@ SCRIPTS = [
 	("Contact Merge", "Contact", "Form", "merge/client_scripts/contact.js"),
 	("CRM Lead Merge", "CRM Lead", "Form", "merge/client_scripts/crm_lead.js"),
 	("HD Ticket Business Line Pickers", "HD Ticket", "Form", "helpdesk/client_scripts/hd_ticket.js"),
+	("Assignment Rule Record Words", "Assignment Rule", "Form", "lead/client_scripts/assignment_rule.js"),
 ]
 
 

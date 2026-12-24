@@ -97,7 +97,9 @@ class TatvaAssignmentRule(_BaseRule):
 		from tatva_connect.taxonomy import grain
 
 		members = self._members()  # the rule's own rows, in grid order, from the cached rule frappe clears on its save
-		axes = tuple(doc.get(column) or "" for column in grain.columns(self.document_type))
+		# A workflow may not give a record to someone not entitled to it (`assignment.assert_entitled`), so its draw reads the record's own line, a ticket's too.
+		by_workflow = self.assigned_by_workflow or exclude
+		axes = grain.own_of(doc) if by_workflow else tuple(doc.get(column) or "" for column in grain.columns(self.document_type))
 		at = now_datetime()
 		# One read of every member's leave, today and yesterday (a shift that crossed midnight began yesterday), not one per member.
 		away = leaves([m.user for m in members], add_days(at.date(), -1), at.date(), self._axes())

@@ -123,6 +123,32 @@ def leads(count):
 	return [make_lead() for _ in range(count)]
 
 
+def agent(label):
+	"""A new Helpdesk agent."""
+	user = rep(label, "Agent")
+	if not frappe.db.exists("HD Agent", user):
+		frappe.get_doc({"doctype": "HD Agent", "user": user, "agent_name": "ZZ Agent", "is_active": 1}).insert(ignore_permissions=True)  # authz-ok: tier-c — test fixture
+	return user
+
+
+def ticket():
+	return frappe.get_doc({"doctype": "HD Ticket", "subject": "ZZ pool probe"}).insert(ignore_permissions=True).name  # authz-ok: tier-c — test fixture
+
+
+def ticket_pool(members, **overrides):
+	"""A pool that gives out tickets, at no business line."""
+	return pool(members, **{"document_type": "HD Ticket", "grain_vertical": "", "grain_group": "", "grain_program": "", **overrides})
+
+
+def distribute_ticket(rule, name, reassign_after=None, journey=None):
+	"""Run a Distribute node that writes to the ticket `name`, held by the run; who it gave the ticket to, or None."""
+	context = {refs.JOURNEY: journey} if journey else {}
+	actions.remember_wrote(context, "HD Ticket", name)
+	params = frappe._dict(action_type="Distribute", assignment_rule=rule.name, target_doctype="HD Ticket", reassign_after=reassign_after)
+	actions.handler_of("Distribute")(params, None, context, (), None)
+	return context["assigned_to"] if context[refs.OUTPUT] == "assigned" else None
+
+
 def distribute(rule, lead, only_when=None, reassign_after=None, journey=None):
 	"""Run a Distribute node on `lead` as the engine does, through the verb's declared handler; `(output, assigned_to, opens_at)`.
 

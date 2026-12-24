@@ -6,7 +6,7 @@ from crm.api.doc import get_assigned_users
 from frappe import _
 from frappe.utils import add_to_date, now_datetime
 
-from tatva_connect.notifications import api, deep_link, dispatch
+from tatva_connect.notifications import api, batch, deep_link, dispatch
 from tatva_connect.notifications.api import LEAD_FIELD, USER_SETTINGS
 from tatva_connect.notifications.dispatch import (
 	LEAD_MOVING_SOON,
@@ -17,6 +17,7 @@ from tatva_connect.notifications.dispatch import (
 )
 from tatva_connect.propagate import fail_safe
 from tatva_connect.tasks.tasks import open_statuses
+from tatva_connect.taxonomy import labels
 
 # One run reads at most this many tasks, oldest first; the rest are told by the next run.
 _RUN_CAP = 5000
@@ -65,7 +66,7 @@ _REMINDERS = {
 	TASK_OVERDUE: ("custom_overdue_notified_for", "Overdue: {0}"),
 }
 REMINDER_STAMPS = tuple(stamp for stamp, _phrase in _REMINDERS.values())
-_TASK_LIST, _LEAD_LIST = ("CRM Task", None), ("CRM Lead", None)
+_TASK_LIST = ("CRM Task", None)
 
 
 def _leads(reps, field=LEAD_FIELD, default=api.LEAD_DEFAULT_MINUTES) -> dict:
@@ -89,7 +90,7 @@ def sweep_reminders():
 
 
 def _remind_moving():
-	"""Leads whose move check falls inside their holder's warning time and was not told yet; the holder still holds them unworked; one notice per rep."""
+	"""Records whose move check falls inside their holder's warning time and was not told yet; the holder still holds them unworked; one notice per person and kind of record."""
 	from tatva_connect.lead import routing
 	from tatva_connect.workflow_engine import interpreter
 
@@ -97,14 +98,24 @@ def _remind_moving():
 	longest = max(filter(None, map(api.minutes, api.lead_options(api.MOVING_LEAD_FIELD))), default=api.MOVING_DEFAULT_MINUTES)
 	Journey = frappe.qb.DocType(interpreter.JOURNEY_DT)
 	due = (
-		frappe.qb.get_query(interpreter.JOURNEY_DT, fields=["name", "subject_name", "reassign_at"],
+		frappe.qb.get_query(interpreter.JOURNEY_DT, fields=["name", "subject_name", "reassign_doctype", "reassign_name", "reassign_at"],
 		                    filters=[["reassign_at", ">", now], ["reassign_at", "<=", add_to_date(now, minutes=longest)]])
 		.where(Journey.moving_soon_told_for.isnull() | (Journey.moving_soon_told_for != Journey.reassign_at))
 		.orderby(Journey.reassign_at).limit(_RUN_CAP).run(as_dict=True)
 	)
-	if not due:
-		return
-	held = frappe.get_all("ToDo", filters={"reference_type": "CRM Lead", "reference_name": ["in", [j.subject_name for j in due]], "status": "Open"},
+	by_kind = defaultdict(list)
+	for journey in due:
+		doctype, name = routing.reassign_record(journey)
+		by_kind[doctype].append((name, journey))
+	for doctype, records in by_kind.items():
+		_remind_moving_kind(doctype, records, now)
+
+
+def _remind_moving_kind(doctype, records, now):
+	"""`records` is `[(name, its journey)]` for one kind of record about to move."""
+	from tatva_connect.lead import routing
+
+	held = frappe.get_all("ToDo", filters={"reference_type": doctype, "reference_name": ["in", [name for name, _journey in records]], "status": "Open"},
 	                      fields=["reference_name", "allocated_to", "assignment_rule"])
 	# The move's own preconditions: one holder in all, given by a pool the move acts on.
 	counts = defaultdict(int)
@@ -118,36 +129,37 @@ def _remind_moving():
 		rows = [r for r in holder.values() if r.assignment_rule == pool]
 		unworked |= routing.untouched_pairs(pool, list({r.allocated_to for r in rows}), [r.reference_name for r in rows])
 	by_rep = defaultdict(list)
-	for journey in due:
-		h = holder.get(journey.subject_name)
-		if h and (h.allocated_to, journey.subject_name) in unworked:
-			by_rep[h.allocated_to].append(journey)
+	for name, journey in records:
+		h = holder.get(name)
+		if h and (h.allocated_to, name) in unworked:
+			by_rep[h.allocated_to].append((name, journey))
 	leads = _leads(list(by_rep), api.MOVING_LEAD_FIELD, api.MOVING_DEFAULT_MINUTES) if by_rep else {}
-	for rep, journeys in by_rep.items():
-		soon = [j for j in journeys if j.reassign_at <= add_to_date(now, minutes=leads[rep])]
+	for rep, moving in by_rep.items():
+		soon = [(name, j) for name, j in moving if j.reassign_at <= add_to_date(now, minutes=leads[rep])]
 		if soon:
-			_tell_moving(rep, soon)
+			_tell_moving(rep, doctype, soon)
 
 
-def _tell_moving(rep, journeys):
-	"""One notice for the rep's leads about to move, then each journey's stamp, in one transaction per rep."""
+def _tell_moving(rep, doctype, records):
+	"""One notice for the person's records about to move, then each journey's stamp, in one transaction per rep."""
 	from tatva_connect.workflow_engine import interpreter
 
-	one = journeys[0].subject_name if len(journeys) == 1 else None
-	subject = frappe.db.get_value("CRM Lead", one, "lead_name") or one if one else _("{0} leads").format(len(journeys))
+	names = list(dict.fromkeys(name for name, _journey in records))
+	one = names[0] if len(names) == 1 else None
+	subject = labels.title_of(doctype, one) or one if one else f"{len(names)} {batch.noun(doctype, len(names))}"
 	try:
 		dispatch.notify(
 			LEAD_MOVING_SOON, [rep], actor="Administrator", text=_("Moves soon unless you work it: {0}").format(subject),
-			source=("CRM Lead", one) if one else _LEAD_LIST, target=("CRM Lead", one) if one else _LEAD_LIST,
-			link=None if one else deep_link.list_url("CRM Lead", {"name": ["in", [j.subject_name for j in journeys]]}),
+			source=(doctype, one), target=(doctype, one),
+			link=None if one else deep_link.list_url(doctype, {"name": ["in", names]}),
 		)
-		# Stamped whether or not the rep ticked it, so an unticked rep's leads never crowd the next read.
-		for journey in journeys:
+		# Stamped whether or not the rep ticked it, so an unticked person's records never crowd the next read.
+		for _name, journey in records:
 			frappe.db.set_value(interpreter.JOURNEY_DT, journey.name, "moving_soon_told_for", journey.reassign_at, update_modified=False)  # authz-ok: tier-a — scheduler, the warning's own stamp
 		frappe.db.commit()
 	except Exception:
 		frappe.db.rollback()
-		frappe.log_error(title="Notifications: lead moving soon", message=f"rep={rep} leads={len(journeys)}\n{frappe.get_traceback()}")
+		frappe.log_error(title="Notifications: work moving soon", message=f"person={rep} {doctype}={len(names)}\n{frappe.get_traceback()}")
 
 
 def _remind_waiting():

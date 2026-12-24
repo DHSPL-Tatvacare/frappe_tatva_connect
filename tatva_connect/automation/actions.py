@@ -24,6 +24,7 @@ from frappe import _
 from frappe.utils import cint, get_request_session, validate_url
 
 from tatva_connect.automation import fields, sends, subjects
+from tatva_connect.helpdesk import TICKET
 from tatva_connect.taxonomy import grain, labels
 from tatva_connect.utils import column_width
 from tatva_connect.workflow_engine import document_render, refs
@@ -376,6 +377,8 @@ def _action_assign_to_user(action, lead, context, axes, trigger_doc):
 POOL = "Pool"
 # A node ticking Wait for a rep to check in keeps a lead nobody can take: Distribute leaves by this undrawn output and the journey parks on this marker, correlated by pool.
 POOL_WAITING, POOL_SIGNAL = "waiting", "pool.room"
+# The records Reassign after can move: the ones `routing._HELD` knows how to call unworked, locked by a test.
+REASSIGNABLE = (fields.LEAD_DT, TICKET)
 
 
 def _action_distribute(action, lead, context, axes, trigger_doc):
@@ -408,10 +411,9 @@ def _action_distribute(action, lead, context, axes, trigger_doc):
 	# Only a lead the pool could not give out waits, on a node that ticks it, and never on a pool no shift will open.
 	waits = not user and not skipped and action.wait_for_checkin and not (window_closed and not opens_at)
 	context[refs.OUTPUT] = "assigned" if user else POOL_WAITING if waits else "closed" if opens_at else "nobody"
-	# The hand-off moves the lead together with its CRM Task, so it is booked for the lead and nothing else.
-	if drawn and action.reassign_after and acts_on_lead("Distribute", action):
+	if drawn and action.reassign_after and doctype in REASSIGNABLE:
 		now = frappe.utils.now_datetime()
-		routing.book_reassign(context.get(refs.JOURNEY), name, (wait_resume_at(action.reassign_after, context, now) - now).total_seconds(),
+		routing.book_reassign(context.get(refs.JOURNEY), doctype, name, (wait_resume_at(action.reassign_after, context, now) - now).total_seconds(),
 		                      limit=cint(action.get("reassign_limit")) or None)
 	return reason
 
@@ -1297,10 +1299,10 @@ VERBS = {
 			 "of_target": {"field": "target_doctype", "column": "document_type"}},
 			{"name": "only_when", "advanced": True, "label": "Only when", "help": "Which leads this node distributes. Any lead field can be tested, including section fields such as UTM Disease. Leave it blank for every lead that reaches it.", "type": "Predicate"},
 			{"name": "wait_for_checkin", "advanced": True, "label": "Wait for a rep to check in", "help": "Off: a lead nobody can take leaves by nobody, or by closed when no shift is open. On: it waits inside this node and is distributed the moment a pool member checks in, a shift opens, or a member starts or closes a task.", "type": "Check"},
-			{"name": "reassign_after", "advanced": True, "label": "Reassign after", "help": "Blank does nothing. Set, a lead this node assigns whose holder has not worked it by then (started their task, or called it) goes, with the task, to the next rep the pool can give it to. Credit Weighted pools only. Works only when Write to is the lead.", "type": "Duration",
-			 "target_only": [fields.LEAD_DT]},
-			{"name": "reassign_limit", "advanced": True, "label": "Move at most", "help": "How many times one lead may move under Reassign after. Blank moves it at most 3 times.", "type": "Select",
-			 "options": ["1", "2", "3", "4", "5"], "target_only": [fields.LEAD_DT]},
+			{"name": "reassign_after", "advanced": True, "label": "Reassign after", "help": "Blank does nothing. Set, a record this node assigns whose holder has not worked it by then goes to the next person the pool can give it to. A lead is worked by starting its task or calling it, and its task moves too; a ticket, by replying or changing its status. Credit Weighted pools only. Works on a lead or a ticket.", "type": "Duration",
+			 "target_only": REASSIGNABLE},
+			{"name": "reassign_limit", "advanced": True, "label": "Move at most", "help": "How many times one record may move under Reassign after. Blank moves it at most 3 times.", "type": "Select",
+			 "options": ["1", "2", "3", "4", "5"], "target_only": REASSIGNABLE},
 		],
 	},
 	"Create Task": {

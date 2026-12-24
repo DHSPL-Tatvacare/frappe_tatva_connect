@@ -5,8 +5,8 @@
 What is asserted:
 
   * Distribute gives a ticket the run holds to its pool (RED before: Distribute only ever acted on the lead);
-  * publish refuses Reassign after on anything but the lead, since the hand-off moves a CRM Task with the lead
-    (RED before: no such check);
+  * publish takes Reassign after on a lead or a ticket, refuses it on any other record, and refuses a graph that
+    reassigns both kinds, since a run keeps one check (RED before: a ticket was refused);
   * Reassign after with a blank Write to still publishes, so every saved Distribute on prod is judged as before;
   * Create Note writes onto a ticket the run holds (RED before: it only ever wrote on the lead).
 
@@ -20,7 +20,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from tatva_connect.automation import actions
 from tatva_connect.lead import assignment
-from tatva_connect.workflow_engine import refs, registry
+from tatva_connect.workflow_engine import graph, refs, registry
 from tatva_connect.workflow_engine.tests import fixtures as fx
 
 _MEMBER = "wf-dist-member@example.invalid"
@@ -52,13 +52,22 @@ class TestOnATicketTheRunHolds(FrappeTestCase):
 		                                             "comment_type": "Comment", "content": "Missed call 14:07"}))
 
 
-class TestReassignAfterIsLeadOnly(FrappeTestCase):
+class TestWhatReassignAfterMayMove(FrappeTestCase):
 	def _codes(self, **config):
 		found = registry.validate_node("Distribute", {"assignment_rule": "", "reassign_after": "{\"hours\": 1}", **config}, [])
 		return {p["code"] for p in found if p["field"] == "reassign_after"}
 
-	def test_reassign_after_on_a_ticket_is_refused(self):
-		self.assertIn("field.wrong-target", self._codes(target_doctype="HD Ticket"))
+	def test_a_lead_or_a_ticket_passes_and_any_other_record_is_refused(self):
+		for target in ({}, {"target_doctype": "CRM Lead"}, {"target_doctype": "HD Ticket"}):
+			self.assertNotIn("field.wrong-target", self._codes(**target))
+		self.assertIn("field.wrong-target", self._codes(target_doctype="CRM Task"))
 
-	def test_reassign_after_with_a_blank_write_to_is_the_lead_and_passes(self):
-		self.assertNotIn("field.wrong-target", self._codes())
+	def _refused(self, *targets):
+		nodes = [{"node_id": f"d{i}", "node_type": "Distribute", "config": {"reassign_after": after, "target_doctype": target}, "edges": []}
+		         for i, (target, after) in enumerate(targets)]
+		return [p["node_id"] for p in graph.problems(nodes) if p["code"] == "field.reassign-one-kind"]
+
+	def test_one_graph_reassigns_one_kind_of_record(self):
+		hour = "{\"hours\": 1}"
+		self.assertEqual(self._refused(("", hour), ("CRM Lead", hour), ("HD Ticket", None)), [])
+		self.assertEqual(self._refused(("", hour), ("HD Ticket", hour)), ["d1"])

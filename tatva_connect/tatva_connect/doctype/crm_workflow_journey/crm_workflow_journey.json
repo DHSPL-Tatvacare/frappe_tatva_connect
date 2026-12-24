@@ -19,6 +19,8 @@
   "status",
   "stop_reason",
   "resume_at",
+  "reassign_doctype",
+  "reassign_name",
   "reassign_at",
   "reassign_after",
   "reassign_limit",
@@ -113,12 +115,27 @@
    "description": "When a waiting journey becomes due."
   },
   {
+   "fieldname": "reassign_doctype",
+   "fieldtype": "Data",
+   "label": "Reassign DocType",
+   "read_only": 1,
+   "description": "The kind of record the reassign check is about. Blank is the lead."
+  },
+  {
+   "fieldname": "reassign_name",
+   "fieldtype": "Dynamic Link",
+   "label": "Reassign Record",
+   "options": "reassign_doctype",
+   "read_only": 1,
+   "description": "The record the reassign check is about."
+  },
+  {
    "fieldname": "reassign_at",
    "fieldtype": "Datetime",
    "label": "Reassign At",
    "read_only": 1,
    "search_index": 1,
-   "description": "When to check whether the rep has started the lead's task. If not, the lead moves to another rep."
+   "description": "When to check whether the holder has worked the record. If not, it moves to the next person in its pool."
   },
   {
    "fieldname": "reassign_after",
@@ -132,7 +149,7 @@
    "fieldtype": "Int",
    "label": "Reassign Limit",
    "read_only": 1,
-   "description": "The Move at most of the Distribute node; blank moves a lead at most 3 times."
+   "description": "The Move at most of the Distribute node; blank moves a record at most 3 times."
   },
   {
    "fieldname": "moving_soon_told_for",

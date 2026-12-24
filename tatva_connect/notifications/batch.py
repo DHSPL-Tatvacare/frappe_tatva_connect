@@ -7,6 +7,7 @@ from frappe import _
 from frappe.utils.translations import _lt
 
 from tatva_connect.automation.settings import running_bulk_job
+from tatva_connect.helpdesk import TICKET
 from tatva_connect.notifications import deep_link
 from tatva_connect.notifications.types import LEAD_MOVED
 
@@ -22,7 +23,7 @@ PASS_MARGIN_SECONDS = 15
 SCHEDULED = "CRM Workflow"
 # Frappe's own notice a wave tells by default; a wave of one of our types names its records instead, since it is not about who holds them.
 ASSIGNMENT = "Assignment"
-NAMED = {LEAD_MOVED: _lt("{0} {1} moved to another rep, not worked in time")}
+NAMED = {LEAD_MOVED: _lt("{0} {1} moved to another {2}, not worked in time")}
 # Every key expires, so a batch nobody flushes never lingers.
 KEEP_SECONDS = 86400
 
@@ -130,7 +131,7 @@ def _tell(wave, tally):
 		drill = {"_assign": ["like", f"%{user}%"], **(dict(zip(STAMP, (batch_doctype, batch_name), strict=True)) if noted else {})}
 		subject = _("{0} {1} from an import assigned to you") if batch_doctype == BULK_JOB else _("{0} {1} assigned to you")
 		enqueue_create_notification(user, {
-			"type": ASSIGNMENT, "subject": subject.format(count, _noun(doctype, count)), "from_user": by,
+			"type": ASSIGNMENT, "subject": subject.format(count, noun(doctype, count)), "from_user": by,
 			"document_type": doctype, "link": deep_link.list_url(doctype, drill),
 		})
 
@@ -142,11 +143,16 @@ def _tell_named(kind, wave, doctype, tally):
 	for user, count in tally.items():
 		names = sorted(n.decode() for n in _run(("smembers", _key("names", wave, user)), ("delete", _key("names", wave, user)))[0])
 		one = names[0] if len(names) == 1 else None
-		dispatch.notify(kind, [user], actor="Administrator", text=str(NAMED[kind]).format(count, _noun(doctype, count)),
+		dispatch.notify(kind, [user], actor="Administrator", text=str(NAMED[kind]).format(count, noun(doctype, count), member(doctype)),
 		                source=(doctype, one), target=(doctype, one), link=None if one else deep_link.list_url(doctype, {"name": ["in", names]}))
 
 
-def _noun(doctype, count):
+def member(doctype):
+	"""What a pool calls the people it gives this kind of record to."""
+	return _("agent") if doctype == TICKET else _("rep")
+
+
+def noun(doctype, count):
 	"""'lead' or 'leads', off the doctype's own name."""
 	label = _(doctype.replace("CRM ", "").replace("HD ", "")).lower()
 	return label if count == 1 else label + "s"

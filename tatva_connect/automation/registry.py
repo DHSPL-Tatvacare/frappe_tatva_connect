@@ -651,7 +651,7 @@ AUTOMATIONS = [
 			"tatva_connect.workflow_engine.triggers.on_updated",
 			"tatva_connect.workflow_engine.triggers.on_trash",
 			"tatva_connect.workflow_engine.triggers.on_task_done",
-			# Lead work (routing.lead_work: a task worked, an outbound call): the rep has room again, so that pool's waiting journeys are driven.
+			# Work on a pool's record (routing.lead_work: a task worked, an outbound call, a ticket reply or status change): the person has room again, so that pool's waiting journeys are driven.
 			"tatva_connect.lead.routing.on_lead_work",
 			# The same engine ENDING a journey: the subject left (deleted, or moved grain), so its journeys end with it.
 			"tatva_connect.workflow_engine.triggers.on_lead_deleted",

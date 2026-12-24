@@ -78,6 +78,8 @@ override_doctype_class = {
 	"Failed Lead Sync Log": "tatva_connect.lead_sync.failure_log.TatvaFailedLeadSyncLog",
 	# A gated partner may raise a ticket for the contact it names; stock refuses any non-agent naming one.
 	"HD Ticket": "tatva_connect.helpdesk.ticket.TatvaHDTicket",
+	# A team save keeps a Credit Weighted rule's members in step, with each one's weight, cap, pause and shift; stock otherwise.
+	"HD Team": "tatva_connect.helpdesk.team.TatvaHDTeam",
 	# Webhook ingress: derive the indexed token digest and refuse a config that would reject every
 	# call. Auth is infrastructure, never a toggleable automation, so it is bound here rather than
 	# in doc_events. CRM Telephony Account gets the same two calls from its own controller.
@@ -550,6 +552,8 @@ doc_events = {
 		"on_trash": "tatva_connect.activity.timeline.drop_event",
 	},
 	"Communication": {
+		# An agent's reply works the ticket a pool gave them (lead/routing.lead_work).
+		"on_update": "tatva_connect.lead.routing.on_lead_work",
 		"after_insert": "tatva_connect.activity.timeline.index_event",
 		"on_trash": "tatva_connect.activity.timeline.drop_event",
 	},
@@ -560,7 +564,7 @@ doc_events = {
 	# An availability change made in Helpdesk is a check-in row; inert without helpdesk, as the HD Ticket override above is.
 	"HD Agent": {"on_update": "tatva_connect.lead.checkin.from_helpdesk"},
 	# A record change reaches each record action that follows it, such as a closed ticket resolving its Jira issues.
-	"HD Ticket": {"on_update": ["tatva_connect.record_actions.on_update", "tatva_connect.helpdesk.tasks.follow_merge"], "on_trash": "tatva_connect.helpdesk.tasks.drop_with"},
+	"HD Ticket": {"on_update": ["tatva_connect.record_actions.on_update", "tatva_connect.lead.routing.on_lead_work", "tatva_connect.helpdesk.tasks.follow_merge"], "on_trash": "tatva_connect.helpdesk.tasks.drop_with"},
 }
 
 # Safety-net: re-sync every account's templates every 6h so the local mirror stays current (the manual Sync button stays real-time).

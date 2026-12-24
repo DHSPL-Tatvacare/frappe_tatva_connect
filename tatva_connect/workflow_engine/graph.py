@@ -55,6 +55,7 @@ def problems(nodes, entry_node=None):
 	found += _template_account_problems(nodes, context)
 	found += _endpoint_problems(nodes, context)
 	found += _without_lead_problems(nodes, context)
+	found += _reassign_problems(nodes)
 	return found
 
 
@@ -377,6 +378,23 @@ def _without_lead_problems(nodes, context):
 	            fix=_("Point it at another record, or turn off Also run without a lead on the Trigger."))
 	        for node in nodes
 	        if actions.lane_of(node["node_type"]) == "effect" and actions.acts_on_lead(node["node_type"], _config_of(node))]
+
+
+def _reassign_problems(nodes):
+	"""A run keeps one Reassign after check, so its nodes that set one must all give out the same kind of record."""
+	from tatva_connect.automation import actions
+
+	first, found = None, []
+	for node in nodes:
+		config = _config_of(node)
+		if node["node_type"] != "Distribute" or not config.get("reassign_after"):
+			continue
+		aimed = actions.target_doctype(frappe._dict(config, action_type="Distribute"))
+		first = first or aimed
+		if aimed != first:
+			found.append(_at(node["node_id"], _("A run can reassign one kind of record, and another Distribute already reassigns {0}.").format(first),
+			                 "reassign_after", code="field.reassign-one-kind", fix=_("Clear Reassign after here, or move this step to its own workflow.")))
+	return found
 
 
 def _edge_problems(nodes, context):

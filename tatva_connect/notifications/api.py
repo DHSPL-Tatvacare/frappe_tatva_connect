@@ -32,7 +32,7 @@ EMAIL_TYPES_FIELD, PUSH_TYPES_FIELD = "email_notification_types", "push_notifica
 BELL_TYPES_FIELD = "bell_notification_types"  # the notices we write reach the bell only when ticked here, as email and push do
 LEAD_FIELD = "due_soon_lead"  # the rep's own task-reminder lead time, its options read as `N unit(s)`
 LEAD_DEFAULT_MINUTES = 60  # a rep who never picked one hears an hour ahead
-MOVING_LEAD_FIELD = "moving_soon_lead"  # the rep's own warning lead time before an unworked lead moves, in the same `N unit(s)` wording
+MOVING_LEAD_FIELD = "moving_soon_lead"  # the rep's own warning lead time before an unworked record moves, in the same `N unit(s)` wording
 MOVING_DEFAULT_MINUTES = 10  # a rep who never picked one hears ten minutes ahead
 WAITING_LEAD_FIELD = "work_waiting_lead"  # a manager's own wait before they hear that work sits with nobody to take it
 WAITING_DEFAULT_MINUTES = 30  # a manager who never picked one hears after half an hour
@@ -50,8 +50,8 @@ _TYPES = (
 	(dispatch.MISSED_CALL, "Missed call", "One of your leads called and nobody answered."),
 	(dispatch.TASK_DUE_SOON, "Task due soon", "A task of yours is about to fall due."),
 	(dispatch.TASK_OVERDUE, "Task overdue", "A task of yours is past its due date."),
-	(dispatch.LEAD_MOVING_SOON, "Lead moving soon", "A lead of yours moves to another rep soon unless you start its task or call it."),
-	(dispatch.LEAD_MOVED, "Lead moved", "A lead of yours moved to another rep because it was not worked in time."),
+	(dispatch.LEAD_MOVING_SOON, "Work moving soon", "A lead or ticket of yours moves to someone else soon unless you work it: start its task or call the lead, reply on the ticket or change its status."),
+	(dispatch.LEAD_MOVED, "Work moved", "A lead or ticket of yours moved to someone else because it was not worked in time."),
 	(dispatch.WORK_WAITING, "Work waiting", "Leads or tickets in your lines wait in a pool with nobody here to take them."),
 )
 # The rows an agent can receive, for Helpdesk's own settings page; the CRM's page asks for no app and keeps every row.
