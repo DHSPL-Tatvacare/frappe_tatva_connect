@@ -20,7 +20,8 @@
   "notes_section",
   "notes",
   "due_soon_notified_for",
-  "overdue_notified_for"
+  "overdue_notified_for",
+  "awaits_next_agent"
  ],
  "fields": [
   {
@@ -119,6 +120,14 @@
    "fieldname": "overdue_notified_for",
    "fieldtype": "Datetime",
    "label": "Overdue Notified For",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "awaits_next_agent",
+   "fieldtype": "Check",
+   "label": "Awaits Next Agent",
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1

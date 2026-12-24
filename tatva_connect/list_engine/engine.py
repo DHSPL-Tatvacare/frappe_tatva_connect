@@ -158,7 +158,7 @@ def lens_fields(doctype):
 
 
 def quick_filter_fields(doctype):
-	"""The same fields, adapted to the ONE endpoint that shapes options differently.
+	"""The fields that offer themselves to the quick filter bar, adapted to the ONE endpoint that shapes options differently.
 
 	`crm.api.doc.get_quick_filters` is not one of the four lenses — it reads `meta.fields` and selects on
 	`in_standard_filter`, so a derived field cannot reach it by any declaration — and it hands the client a
@@ -167,9 +167,9 @@ def quick_filter_fields(doctype):
 	moves all five menus together and cannot drift here."""
 	paired = lambda field: [  # noqa: E731
 		{"label": "", "value": ""},
-		*({"label": value, "value": value} for value in field.options),
+		*({"label": frappe._(value), "value": value} for value in field.options),
 	]
-	return [{**f.descriptor(), "options": paired(f)} for f in derived.for_doctype(doctype)]
+	return [{**f.descriptor(), "options": paired(f)} for f in derived.for_doctype(doctype) if derived.QUICK_FILTER in f.surfaces]
 
 
 def conditions(doctype, field, value):

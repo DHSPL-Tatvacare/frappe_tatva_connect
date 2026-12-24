@@ -208,8 +208,7 @@ def sort_options(doctype: str):
 def _declared_quick_filters(doctype):
 	"""The derived fields that offer themselves to the BAR, by fieldname, in the shape this ONE endpoint
 	hands the client. A declaration that withholds this surface is simply not resolvable here."""
-	on_surface = {f.fieldname for f in derived.for_doctype(doctype) if derived.QUICK_FILTER in f.surfaces}
-	return {f["fieldname"]: f for f in engine.quick_filter_fields(doctype) if f["fieldname"] in on_surface}
+	return {f["fieldname"]: f for f in engine.quick_filter_fields(doctype)}
 
 
 def _stored_choice(doctype):

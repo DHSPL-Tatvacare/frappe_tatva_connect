@@ -162,10 +162,49 @@ class TestTicketTasksFollowTheTicketsAgent(_TicketTaskCase):
 			assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [third]})
 			self.assertEqual(self.holder_of(given_back), self.agent, "a task given to a former agent is not taken by one added beside")
 			remove_assignments(TICKET, self.ticket, [third])
+		else:
+			given_back = self.a_task(assigned_to=self.agent).name
 		remove_assignments(TICKET, self.ticket, [self.other])  # the desk removes first, then adds
 		self.assertEqual(self.holder_of(task), self.other, "nobody holds the ticket yet")
 		assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [third]})
 		self.assertEqual(self.holder_of(task), third)
+		self.assertEqual(self.holder_of(given_back), self.agent, "given to a former agent since they left, so a later swap leaves it")
+
+	def test_a_pool_that_clears_the_ticket_then_assigns_moves_only_what_its_agent_left(self):
+		from frappe.desk.form import assign_to
+
+		assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [self.other]})
+		assign_to.remove(TICKET, self.ticket, self.agent)
+		given_back, theirs = self.a_task(assigned_to=self.agent).name, self.a_task(assigned_to=self.other).name
+		third = an_agent("task-three")
+		assign_to.clear(TICKET, self.ticket)  # frappe saves the first agent's long cancelled ToDo again here
+		assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [third]})
+		self.assertEqual((self.holder_of(theirs), self.holder_of(given_back)), (third, self.agent))
+
+	def test_a_waiting_task_merged_into_a_held_ticket_goes_to_its_holder(self):
+		from frappe.desk.form import assign_to
+		from helpdesk.helpdesk.doctype.hd_ticket.api import merge_ticket
+
+		frappe.db.set_single_value("HD Settings", "skip_email_workflow", 1)  # a merge replies to the customer by email
+		task, target = self.a_task().name, self.a_ticket(GOODFLIP)
+		for held in frappe.get_all("ToDo", filters={"reference_type": TICKET, "reference_name": target, "status": "Open"}, pluck="allocated_to"):
+			assign_to.remove(TICKET, target, held)
+		assign_to.add({"doctype": TICKET, "name": target, "assign_to": [self.other]})
+		assign_to.remove(TICKET, self.ticket, self.agent)
+		self.assertEqual(self.holder_of(task), self.agent, "it waits: nobody holds the ticket")
+		merge_ticket(self.ticket, target)
+		self.assertEqual(self.holder_of(task), self.other)
+
+	def test_a_failed_handover_never_fails_the_assignment(self):
+		from unittest.mock import patch
+
+		from frappe.desk.form import assign_to
+		from helpdesk.api.doc import remove_assignments
+
+		remove_assignments(TICKET, self.ticket, [self.agent])
+		with patch("tatva_connect.helpdesk.tasks.WAITING", "no_such_column"):
+			assign_to.add({"doctype": TICKET, "name": self.ticket, "assign_to": [self.other]})
+		self.assertTrue(frappe.db.exists("ToDo", {"reference_type": TICKET, "reference_name": self.ticket, "allocated_to": self.other, "status": "Open"}))
 
 	def test_helpdesks_list_page_opens_with_its_columns_and_names(self):
 		from tatva_connect.helpdesk.lists import get_list_data

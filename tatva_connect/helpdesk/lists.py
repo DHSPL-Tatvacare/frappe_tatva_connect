@@ -3,7 +3,7 @@ import frappe
 
 from tatva_connect.api.list_link_titles import titles_for
 from tatva_connect.list_engine import derived
-from tatva_connect.list_engine.engine import as_filters, conditions, read_label
+from tatva_connect.list_engine.engine import as_filters, conditions, quick_filter_fields, read_label
 
 
 @frappe.whitelist()
@@ -53,11 +53,8 @@ def get_filterable_fields(**kwargs):
 
 
 def quick_filters(doctype):
-	"""The derived fields of helpdesk's quick filter bar, in its own shape."""
-	return [
-		{"label": frappe._(f.label), "name": f.fieldname, "type": f.fieldtype, "options": [{"label": "", "value": ""}, *({"label": frappe._(v), "value": v} for v in f.options)]}
-		for f in derived.for_doctype(doctype) if derived.QUICK_FILTER in f.surfaces
-	]
+	"""The derived fields of helpdesk's quick filter bar: the CRM's own answer, under helpdesk's two key names."""
+	return [{"label": f["label"], "name": f["fieldname"], "type": f["fieldtype"], "options": f["options"]} for f in quick_filter_fields(doctype)]
 
 
 def _without_derived(doctype, fields, kwargs):

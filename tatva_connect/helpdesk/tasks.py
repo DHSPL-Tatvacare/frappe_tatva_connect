@@ -5,11 +5,13 @@ from frappe.utils import now_datetime
 
 from tatva_connect.access import visibility
 from tatva_connect.helpdesk import TASK, TASK_TYPE, TICKET
+from tatva_connect.propagate import fail_safe
 from tatva_connect.taxonomy import grain, labels
 
 OPEN, DONE = "Todo", "Done"
 # The due date each reminder was last sent for; a new assignee clears both.
 REMINDER_STAMPS = ("due_soon_notified_for", "overdue_notified_for")
+WAITING = "awaits_next_agent"  # its agent was taken off the ticket and nobody holds it yet
 
 
 # -- access: a task is seen exactly when its ticket is, by the ticket's own rule ------------------------------------
@@ -54,13 +56,13 @@ def check_assignee(doc):
 
 
 def stamp(doc):
-	"""When it was done, and a clean slate of reminders for a new assignee."""
+	"""When it was done, and a clean slate for a new assignee."""
 	if doc.status != DONE:
 		doc.completed_on = None
 	elif doc.has_value_changed("status"):
 		doc.completed_on = now_datetime()
 	if not doc.is_new() and doc.has_value_changed("assigned_to"):
-		doc.update(dict.fromkeys(REMINDER_STAMPS))
+		doc.update({WAITING: 0, **dict.fromkeys(REMINDER_STAMPS)})
 
 
 # -- the ticket's own life ------------------------------------------------------------------------------------------
@@ -71,20 +73,36 @@ def follow_merge(ticket, method=None):
 		return
 	if target := ticket.get_merge_target():
 		frappe.db.set_value(TASK, {"ticket": ticket.name, "status": OPEN}, "ticket", target)  # authz-ok: tier-a — inside the merge, which asked write on both tickets
+		if holders := _holders(target):
+			_give(target, holders[0], {WAITING: 1})
 
 
+def _holders(ticket):
+	"""Who holds the ticket now, newest first."""
+	return frappe.get_all("ToDo", filters={"reference_type": TICKET, "reference_name": ticket, "status": "Open"}, pluck="allocated_to", order_by="creation desc")  # authz-ok: tier-a — inside a merge or an assignment, which asked the ticket's permission
+
+
+def _give(ticket, who, which):
+	"""The ticket's open tasks matching `which` become `who`'s, reminded afresh."""
+	frappe.db.set_value(TASK, {"ticket": ticket, "status": OPEN, **which}, {"assigned_to": who, WAITING: 0, **dict.fromkeys(REMINDER_STAMPS)})  # authz-ok: tier-a — same
+
+
+# PROPAGATE (@fail_safe): the assignment is the agent's act; a task not moved stays on the ticket, where any agent can hand it on.
+@fail_safe(applies=lambda todo: todo.reference_type == TICKET and todo.status in ("Open", "Cancelled"))
 def follow_holder(todo, method=None):
-	"""ToDo on_update, which frappe runs on insert too: an agent taken off a ticket leaves their open tasks to its newest holder, or to the next one when nobody holds it (helpdesk removes, then adds). An agent added beside another moves nothing."""
-	if todo.reference_type != TICKET or todo.status not in ("Open", "Cancelled") or not todo.has_value_changed("status"):
+	"""ToDo on_update, which frappe runs on insert too: an agent taken off a ticket leaves their open tasks to its newest holder; with none, they wait for the next one (helpdesk removes, then adds). An agent added beside another moves nothing."""
+	ticket, who, before = todo.reference_name, todo.allocated_to, todo.get_doc_before_save()
+	if todo.status == "Open":
+		if todo.has_value_changed("status"):
+			_give(ticket, who, {WAITING: 1})
 		return
-	rows = frappe.get_all("ToDo", filters={"reference_type": TICKET, "reference_name": todo.reference_name},  # authz-ok: tier-a — inside the assignment, which asked the ticket's permission
-	                      fields=["allocated_to", "status"], order_by="creation desc")
-	holders = [r.allocated_to for r in rows if r.status == "Open"]
-	left = {todo.allocated_to} if todo.status == "Cancelled" else {r.allocated_to for r in rows if r.status == "Cancelled"} if len(holders) == 1 else set()
-	left -= set(holders)
-	if holders and left:
-		frappe.db.set_value(TASK, {"ticket": todo.reference_name, "status": OPEN, "assigned_to": ["in", list(left)]},  # authz-ok: tier-a — same
-		                    {"assigned_to": holders[0], **dict.fromkeys(REMINDER_STAMPS)})
+	if not before or before.status != "Open":
+		return  # frappe's `assign_to.clear` saves every ToDo of the ticket again, those of agents long gone too
+	holders = _holders(ticket)
+	if holders and who not in holders:
+		_give(ticket, holders[0], {"assigned_to": who})
+	elif not holders:
+		frappe.db.set_value(TASK, {"ticket": ticket, "status": OPEN, "assigned_to": who}, WAITING, 1)  # authz-ok: tier-a — inside the assignment, which asked the ticket's permission
 
 
 def drop_with(ticket, method=None):
