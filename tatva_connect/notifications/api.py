@@ -6,7 +6,7 @@ from frappe.utils import cint, get_system_timezone, get_time, now_datetime
 
 from tatva_connect.access.ledger import AGENT_MANAGER, SALES_MANAGER
 from tatva_connect.notifications import dispatch, sender, types
-from tatva_connect.utils import CheckReport, spend_rate_limit
+from tatva_connect.utils import CheckReport, app_script, is_desk_user, spend_rate_limit
 
 SETTINGS = "CRM Push Settings"
 SUBSCRIPTION = "CRM Push Subscription"
@@ -54,6 +54,8 @@ _TYPES = (
 	(dispatch.LEAD_MOVED, "Lead moved", "A lead of yours moved to another rep because it was not worked in time."),
 	(dispatch.WORK_WAITING, "Work waiting", "Leads or tickets in your lines wait in a pool with nobody here to take them."),
 )
+# The rows an agent can receive, for Helpdesk's own settings page; the CRM's page asks for no app and keeps every row.
+_APP_TYPES = {"helpdesk": {"Assignment", "Mention", dispatch.TASK_DUE_SOON, dispatch.TASK_OVERDUE, dispatch.WORK_WAITING}}
 # A notice only some roles can receive is offered only to them; every other row is everyone's.
 _TYPE_ROLES = {dispatch.WORK_WAITING: set(WAITING_ROLES.values())}
 # A feature with no Notification Type keeps its own email checkbox (frappe's `is_email_enabled_for_feature`); it has no push.
@@ -91,8 +93,8 @@ def _chosen(doc, field) -> set:
 	return {r.notification_type for r in doc.get(field)}
 
 
-def _grid(doc):
-	"""One row per CRM notice, with an email and a push cell; a notice we write is `available` only while the switch is on."""
+def _grid(doc, app=None):
+	"""One row per notice of the app's page, with an email and a push cell; a notice we write is `available` only while the switch is on."""
 	emailed, pushed, belled, armed = _chosen(doc, EMAIL_TYPES_FIELD), _chosen(doc, PUSH_TYPES_FIELD), _chosen(doc, BELL_TYPES_FIELD), dispatch.armed()
 	roles = set(frappe.get_roles(doc.name))
 	rows = [
@@ -104,8 +106,10 @@ def _grid(doc):
 			"bell": _cell(_TYPE_KEY.format(field=BELL_TYPES_FIELD, type=t), t in belled) if t in dispatch.TYPES else None,
 		}
 		for t, label, desc in _TYPES
-		if t not in _TYPE_ROLES or _TYPE_ROLES[t] & roles
+		if (t not in _TYPE_ROLES or _TYPE_ROLES[t] & roles) and t in _APP_TYPES.get(app, {t})
 	]
+	if app in _APP_TYPES:
+		return rows  # the features below are the CRM's own
 	features = [
 		{"type": f, "label": frappe._(label), "description": frappe._(desc), "available": True, "email": _cell(f, doc.get(f)), "push": None, "bell": None}
 		for f, label, desc in _EMAIL_FEATURES
@@ -150,18 +154,21 @@ def _quiet(doc):
 
 
 @frappe.whitelist()
-def get_my_notification_settings():
-	"""The caller's masters, the notice × channel grid and their reminder lead time — one row, one read."""
+def get_my_notification_settings(app=None):
+	"""The caller's masters, the notice × channel grid and their reminder lead time — one row, one read; `app` keeps the grid to the notices that app's users receive."""
 	doc = _my_notification_settings()
+	can_push = dispatch.armed() and sender.configured()
 	return {
 		"master": _switch(_MASTER, "System notifications", "Your bell in the CRM, and every email and push alert sent from it.", doc.get(_MASTER)),
 		"email": _switch(_EMAIL_MASTER, "Email", "Send the notices you tick below to your email.", doc.get(_EMAIL_MASTER)),
 		"push": {
 			**_switch(PUSH_MASTER, "Push", "Send the notices you tick below as alerts to your phone and desktop.", doc.get(PUSH_MASTER)),
-			"available": dispatch.armed() and sender.configured(),
+			"available": can_push,
+			# Every notice counts, whichever app asks: the CRM and Helpdesk share one browser registration, so neither may drop it for the other.
+			"wanted": bool(can_push and doc.get(_MASTER) and doc.get(PUSH_MASTER) and any(row["push"] and row["push"]["enabled"] for row in _grid(doc))),
 		},
 		"bell": {"label": frappe._("Bell"), "description": frappe._("Show the notices you tick below in your bell. One ticked for email or push shows here too.")},
-		"grid": _grid(doc),
+		"grid": _grid(doc, app),
 		"lead": _lead(doc),
 		"moving_lead": _lead(doc, MOVING_LEAD_FIELD, MOVING_DEFAULT_MINUTES),
 		"waiting_lead": _lead(doc, WAITING_LEAD_FIELD, WAITING_DEFAULT_MINUTES) if _TYPE_ROLES[dispatch.WORK_WAITING] & set(frappe.get_roles(doc.name)) else None,
@@ -176,7 +183,7 @@ def get_bell_types():
 
 
 @frappe.whitelist(methods=["POST"])
-def save_my_notification_settings(values):
+def save_my_notification_settings(values, app=None):
 	"""Write only the switches sent onto the caller's OWN row, locked so rapid toggles queue rather than collide, and answer with the row as stored."""
 	if isinstance(values, str):
 		values = json.loads(values)  # ALLOWLIST 2026-08-15: keep raw — surfaces a clean error on a malformed payload; parse_json won't raise.
@@ -193,7 +200,7 @@ def save_my_notification_settings(values):
 			chosen = (_chosen(doc, field) - sent.keys()) | {t for t, on in sent.items() if on}
 			doc.set(field, [{"notification_type": t} for t in sorted(chosen)])
 	doc.save()  # authz-ok: tier-c — rides frappe's own Notification Settings.has_permission (own row only)
-	return get_my_notification_settings()
+	return get_my_notification_settings(app)
 
 
 def _set_quiet(doc, values):
@@ -208,6 +215,12 @@ def _set_quiet(doc, values):
 
 
 # ── Device registration (FCM transport enrolment) ─────────────────────────────────────
+
+
+@frappe.whitelist()
+def push_client():
+	"""The one browser push layer every app loads (CRM, Helpdesk), versioned as presence's is; None for anyone but a desk user."""
+	return {"url": app_script("push.js")} if is_desk_user() else None
 
 
 @frappe.whitelist(methods=["POST"])

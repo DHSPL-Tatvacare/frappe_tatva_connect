@@ -1,7 +1,6 @@
 """Presence, the ONE answer to "is this person in the app right now" for every app (CRM, Helpdesk): `presence:{user}` = {field: {"state", "at"}} for each tab in use (keyed by socket id) and each live working activity (keyed by record), `presence_seen:{user}` = when they last touched the app or finished working; tabs report over their socket (`realtime/handlers.js`), working activities through `on_working_doc`; push reads is_active, check-in reads last_seen; a redis error reads as nobody here."""
 import datetime
 import hmac
-import os
 import time
 from zoneinfo import ZoneInfo
 
@@ -11,6 +10,7 @@ from frappe.utils import cint, convert_utc_to_system_timezone, get_datetime, get
 
 from tatva_connect.access.doctype.tatva_platform_settings import tatva_platform_settings as platform_settings
 from tatva_connect.propagate import fail_safe
+from tatva_connect.utils import app_script, is_desk_user
 
 # No input for this long and a tab reads idle (Raven's rule); the default when Tatva Platform Settings leaves Idle After blank.
 IDLE_SECONDS = 300
@@ -25,7 +25,6 @@ ACTIVE, IDLE, HIDDEN, GONE, BUSY = "active", "idle", "hidden", "gone", "busy"
 
 _KEY = "presence:{user}"
 _SEEN = "presence_seen:{user}"
-_CLIENT = ("public", "js", "presence.js")
 
 
 def _key(user):
@@ -35,11 +34,9 @@ def _key(user):
 @frappe.whitelist()
 def client():
 	"""What a signed-in app loads to report presence: the one client file, versioned by its mtime, and the idle threshold; None for anyone but a desk user."""
-	user = frappe.session.user
-	if user == "Guest" or frappe.get_cached_value("User", user, "user_type") != "System User":
+	if not is_desk_user():
 		return None
-	version = int(os.path.getmtime(frappe.get_app_path("tatva_connect", *_CLIENT)))
-	return {"url": f"/assets/tatva_connect/js/presence.js?v={version}", "idle_seconds": platform_settings.presence_idle_seconds()}
+	return {"url": app_script("presence.js"), "idle_seconds": platform_settings.presence_idle_seconds()}
 
 
 @frappe.whitelist(methods=["GET"])

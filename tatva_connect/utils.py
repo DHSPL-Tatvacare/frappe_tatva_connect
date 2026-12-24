@@ -1,5 +1,6 @@
 """Shared low-level utilities for tatva_connect."""
 import ipaddress
+import os
 import re
 import socket
 import time
@@ -49,6 +50,17 @@ def date_value(value):
 		return None
 	moment = frappe.utils.get_datetime(value)
 	return moment.strftime(PARTNER_DATETIME) if moment else None
+
+
+def is_desk_user() -> bool:
+	"""Is the caller signed in as staff: never a guest or a portal customer."""
+	user = frappe.session.user
+	return user != "Guest" and frappe.get_cached_value("User", user, "user_type") == "System User"
+
+
+def app_script(filename) -> str:
+	"""The address of a browser file every app loads from `public/js`, versioned by its mtime so a release is fetched afresh."""
+	return f"/assets/tatva_connect/js/{filename}?v={int(os.path.getmtime(frappe.get_app_path('tatva_connect', 'public', 'js', filename)))}"
 
 
 def column_width(doctype, fieldname):
