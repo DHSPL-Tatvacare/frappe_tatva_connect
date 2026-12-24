@@ -55,7 +55,7 @@ _TYPES = (
 	(dispatch.WORK_WAITING, "Work waiting", "Leads or tickets in your lines wait in a pool with nobody here to take them."),
 )
 # The rows an agent can receive, for Helpdesk's own settings page; the CRM's page asks for no app and keeps every row.
-_APP_TYPES = {"helpdesk": {"Assignment", "Mention", dispatch.TASK_DUE_SOON, dispatch.TASK_OVERDUE, dispatch.WORK_WAITING}}
+_APP_TYPES = {"helpdesk": {"Assignment", "Mention", dispatch.TASK_DUE_SOON, dispatch.TASK_OVERDUE, dispatch.LEAD_MOVING_SOON, dispatch.LEAD_MOVED, dispatch.WORK_WAITING}}
 # A notice only some roles can receive is offered only to them; every other row is everyone's.
 _TYPE_ROLES = {dispatch.WORK_WAITING: set(WAITING_ROLES.values())}
 # A feature with no Notification Type keeps its own email checkbox (frappe's `is_email_enabled_for_feature`); it has no push.

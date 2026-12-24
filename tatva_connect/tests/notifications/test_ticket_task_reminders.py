@@ -77,6 +77,6 @@ class TestTicketTaskReminders(probe._Probe):
 			every = {row["type"] for row in api.get_my_notification_settings()["grid"]}
 		finally:
 			frappe.set_user("Administrator")
-		self.assertIn(dispatch.TASK_DUE_SOON, theirs)
+		self.assertLessEqual({dispatch.TASK_DUE_SOON, dispatch.LEAD_MOVING_SOON, dispatch.LEAD_MOVED}, theirs)
 		self.assertNotIn(dispatch.MISSED_CALL, theirs)
 		self.assertLess(theirs, every)
