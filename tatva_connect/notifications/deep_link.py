@@ -4,6 +4,7 @@ from urllib.parse import quote
 import frappe
 from frappe.utils.data import quoted
 
+from tatva_connect.helpdesk import TASK as TICKET_TASK
 from tatva_connect.notifications import dispatch
 from tatva_connect.notifications.types import WHATSAPP
 
@@ -45,6 +46,10 @@ def list_url(doctype, filters):
 
 def point_at_the_app(doc, method=None):
 	"""Fill the link for a record that has an app of its own, opened where the notice is about; anything else keeps frappe's Desk form."""
+	if doc.source_doctype == TICKET_TASK and doc.document_name and dispatch.armed():
+		# Helpdesk's own hook runs first and links every ticket notice to the bare ticket.
+		doc.link = app_url(doc.document_type, doc.document_name) + "#tasks"
+		return
 	if doc.link or not doc.document_type or not doc.document_name or not dispatch.armed():
 		return
 	doctype, name, anchor = doc.document_type, doc.document_name, ""

@@ -5,7 +5,7 @@ import frappe
 from frappe import _
 
 from tatva_connect.helpdesk import TASK, TASK_TYPE, TICKET, tasks
-from tatva_connect.notifications import deep_link, dispatch, events
+from tatva_connect.notifications import dispatch, events
 from tatva_connect.taxonomy import labels
 
 _STAMPS = dict(zip((dispatch.TASK_DUE_SOON, dispatch.TASK_OVERDUE), tasks.REMINDER_STAMPS, strict=True))
@@ -13,7 +13,6 @@ _PHRASES = {
 	dispatch.TASK_DUE_SOON: ("Due soon: {0} on ticket {1}", "Due soon: {0} tasks on ticket {1}"),
 	dispatch.TASK_OVERDUE: ("Overdue: {0} on ticket {1}", "Overdue: {0} tasks on ticket {1}"),
 }
-TAB = "#tasks"  # the Tasks tab's hash on a Helpdesk ticket
 
 
 def sweep():
@@ -40,7 +39,7 @@ def _tell(bell_type, person, ticket, rows):
 	try:
 		dispatch.notify(
 			bell_type, [person], actor="Administrator", text=text,
-			source=(TASK, one.name if one else None), target=(TICKET, ticket), link=deep_link.app_url(TICKET, ticket) + TAB,
+			source=(TASK, one.name if one else None), target=(TICKET, ticket),
 		)
 		# Stamped whether or not the person ticked it, as lead tasks are, so an unticked person's tasks never crowd the capped read.
 		for row in rows:
