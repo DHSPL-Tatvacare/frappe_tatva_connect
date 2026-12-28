@@ -35,6 +35,7 @@ def keys():
 	return {
 		"derived_field_version": derived.declaration_version(),
 		"tatva_banner": banner.notice(),
+		"socketio_port": frappe.conf.socketio_port,  # Flow's side panel dials it when the site's address has a port, as on local
 	}
 
 
