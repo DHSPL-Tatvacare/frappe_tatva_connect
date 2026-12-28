@@ -54,12 +54,30 @@ def _held(doctype, name):
 	)
 
 
-def assert_entitled(user, axes):
-	"""Refuse a workflow assignment to someone the record's data grain does not entitle; a record with no axes has none to enforce."""
+def may_hold(user, axes):
+	"""Does the data grain `axes` entitle `user` to a record of it; one with no axes has none to enforce. A pool's draw and the check after it both ask this."""
 	from tatva_connect.access import entitlement
 
+	return not any(axes) or entitlement.grain_entitled(axes, user=user)
+
+
+def line_of(doc, axes):
+	"""The line a workflow's record is held to: its own, else its run's `axes` (a record that carries none)."""
+	from tatva_connect.taxonomy import grain
+
+	return own if any(own := grain.own_of(doc)) else tuple(axes or ())
+
+
+def nobody_may_hold(rule_name, doctype, name, axes):
+	"""Is no member of the pool entitled to the record, so that waiting for one of them would never give it out."""
+	members, line = frappe.get_cached_doc("Assignment Rule", rule_name)._members(), line_of(frappe.get_doc(doctype, name), axes)
+	return bool(members) and not any(may_hold(member.user, line) for member in members)
+
+
+def assert_entitled(user, axes):
+	"""Refuse a workflow assignment to someone the record's data grain does not entitle."""
 	grain = tuple((a or "") for a in (axes or ("", "", "")))
-	if user and any(grain) and not entitlement.grain_entitled(grain, user=user):
+	if user and not may_hold(user, grain):
 		raise PermissionError(
 			f"{user} is not entitled to {'/'.join(a or '*' for a in grain)} — a workflow may not assign a "
 			"record to someone who may not see it"
@@ -86,9 +104,15 @@ def draw_from_pool(rule_name, doctype, name, axes):
 		return None, {}
 	rule.skipped = {}  # the Credit Weighted draw fills it, as frappe's rule keeps `last_user`; another rule names no one it skipped
 	# `as_dict()` is what frappe hands its own rules, and `do_assignment` renders the rule's description against it.
-	assigned = rule.do_assignment(frappe.get_doc(doctype, name).as_dict())
+	doc = frappe.get_doc(doctype, name).as_dict()
+	line = line_of(doc, axes)
+	rule.flags.workflow_line = line  # the draw passes over anyone `assert_entitled` below would refuse
+	try:
+		assigned = rule.do_assignment(doc)
+	finally:
+		rule.flags.workflow_line = None  # the rule is the cached document, which a later save draws from too
 	user = next(iter(current_assignees(doctype, name)), None) if assigned else None
-	assert_entitled(user, axes)
+	assert_entitled(user, line)
 	return user, rule.skipped
 
 

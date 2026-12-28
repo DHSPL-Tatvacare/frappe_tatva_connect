@@ -117,7 +117,7 @@ def tell_card(user):
 
 def on_pool_assignment(todo, method=None):
 	"""ToDo after_insert / on_update: a pick, hand-off or removal from a pool that reads check-in or an untouched limit changes the holder's card."""
-	if not (todo.assignment_rule and todo.allocated_to and todo.reference_type == "CRM Lead"):
+	if not (todo.assignment_rule and todo.allocated_to):
 		return
 	if any(frappe.get_cached_value("Assignment Rule", todo.assignment_rule, ["require_checkin", "max_untouched"]) or ()):
 		tell_card(todo.allocated_to)

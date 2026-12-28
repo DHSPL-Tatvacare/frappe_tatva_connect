@@ -250,4 +250,4 @@ class TestAnUnworkedTicketMovesToTheNextAgent(fx.PoolTestCase):
 		self.assertEqual(routing.reassign_record(before), ("CRM Lead", self.lead.name))
 
 	def test_what_a_node_may_reassign_is_what_routing_can_judge(self):
-		self.assertEqual(set(actions.REASSIGNABLE), set(routing._HELD))
+		self.assertEqual(set(actions.REASSIGNABLE), set(routing.UNTOUCHED_OF))

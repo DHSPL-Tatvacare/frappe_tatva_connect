@@ -135,10 +135,10 @@ def untouched_counts(pool, users):
 
 def untouched_pairs(pool, users, records=None):
 	"""`(user, record)` the pool gave `users` that they still hold and have not worked: what they hold of the pool's Document Type, less any with their `lead_work` on it."""
-	if not users:
+	kind = frappe.get_cached_value("Assignment Rule", pool, "document_type")
+	if not users or kind not in UNTOUCHED_OF:
 		return set()
-	kind = TICKET if frappe.get_cached_value("Assignment Rule", pool, "document_type") == TICKET else LEAD
-	held = {(r.allocated_to, r.reference_name): r.creation for r in _HELD[kind](pool, users, records).run(as_dict=True)}
+	held = {(r.allocated_to, r.reference_name): r.creation for r in UNTOUCHED_OF[kind](pool, users, records).run(as_dict=True)}
 	if not held:
 		return set()
 	names = list({record for _user, record in held})
@@ -180,8 +180,8 @@ def _held_tickets(pool, users, tickets=None):
 	return query.where(todo.reference_name.isin(list(tickets))) if tickets else query
 
 
-# What a person holds from a pool, by the pool's Document Type.
-_HELD = {LEAD: _held_leads, TICKET: _held_tickets}
+# The untouched records a person holds from a pool, by the pool's Document Type; a type not named here has no limit and no Reassign after.
+UNTOUCHED_OF = {LEAD: _held_leads, TICKET: _held_tickets}
 
 
 def lead_work():
@@ -311,7 +311,7 @@ def _reassign(journey):
 	if not user:
 		return book_reassign(journey, doctype, name, seconds)
 	# Written as core's `do_assignment` writes a pick; `tasks.on_lead_reassignment_handover` moves a lead's open tasks with it.
-	note = frappe.render_template(rule.description, doc) if rule.description else _("Reassigned: not worked in time")
+	note = frappe.render_template(rule.description, doc, restrict_globals=True) if rule.description else _("Reassigned: not worked in time")
 	with batch.holding(due.batch_doctype, due.batch_name):  # a hand-off is a step of the journey, so its bulk action tells it
 		assignment.assign_for_system(doctype, name, user, replace=True, note=note, assignment_rule=pool)
 		_tell_moved(held.allocated_to, doctype, name)

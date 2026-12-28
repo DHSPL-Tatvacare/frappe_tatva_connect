@@ -11,9 +11,10 @@ from frappe.cache_manager import clear_doctype_map
 
 from tatva_connect.automation import actions
 from tatva_connect.helpdesk import TICKET
-from tatva_connect.lead import routing
+from tatva_connect.lead import assignment, checkin, routing
+from tatva_connect.taxonomy import grain
 from tatva_connect.tests.workflow_engine import fixtures as fx
-from tatva_connect.workflow_engine import ENGINE_SWITCH, interpreter, wakeups
+from tatva_connect.workflow_engine import ENGINE_SWITCH, interpreter, refs, wakeups
 
 
 class TestARepAtTheUntouchedLimitGetsNoNewLead(fx.PoolTestCase):
@@ -136,6 +137,19 @@ class TestAnAgentAtTheUntouchedLimitGetsNoNewTicket(fx.PoolTestCase):
 			routing.on_lead_work(ticket)
 		self.assertEqual([c.args[2] for c in booked.call_args_list], [{"pool": self.pool.name}])
 
+	def test_being_given_a_ticket_refreshes_the_agents_card(self):
+		ticket = fx.ticket()
+		agent = fx.agent("ticket-card")
+		with patch.object(checkin, "tell_card") as told:
+			fx.distribute_ticket(fx.ticket_pool([(agent, 1, None)], max_untouched=1), ticket)
+		self.assertIn(agent, [call.args[0] for call in told.call_args_list])
+
+	def test_a_limit_is_refused_on_a_record_nobody_can_judge(self):
+		"""RED before: it saved, and nobody was ever limited."""
+		with self.assertRaises(frappe.ValidationError):
+			fx.pool([(self.agent, 1, None)], document_type="CRM Deal", max_untouched=1)
+
+
 	def test_the_words_the_code_knows_are_the_schemas(self):
 		def options(doctype, field):
 			return frappe.get_meta(doctype).get_field(field).options.split("\n")
@@ -144,3 +158,66 @@ class TestAnAgentAtTheUntouchedLimitGetsNoNewTicket(fx.PoolTestCase):
 		for field, value in routing.SENT_REPLY.items():
 			self.assertIn(value, options(routing.REPLY, field))
 		self.assertTrue(frappe.get_meta(TICKET).has_field(routing.STATUS_FIELD) and frappe.get_meta(TICKET).track_changes)
+
+
+class TestATicketPoolKeepsToItsLine(fx.PoolTestCase):
+	@classmethod
+	def setUpClass(cls):
+		cls.addClassCleanup(clear_doctype_map, "Assignment Rule", TICKET)
+		super().setUpClass()
+		cls.outsider, cls.entitled = fx.agent("ticket-line-out"), fx.agent("ticket-line-in")
+		fx.pool([(cls.entitled, 1, None)])  # membership of a pool on the line is what entitles
+		cls.line = tuple(fx.GRAIN[axis] for axis in grain.AXES)
+
+	def setUp(self):
+		super().setUp()
+		for name in frappe.get_all("Assignment Rule", {"document_type": TICKET, "disabled": 0}, pluck="name"):
+			frappe.get_doc("Assignment Rule", name).update({"disabled": 1}).save(ignore_permissions=True)  # authz-ok: tier-c — test fixture, so no rule of the site's or of the test before takes the ticket on its save
+
+	def _ticket(self, axes):
+		doc = frappe.get_doc(TICKET, fx.ticket())
+		grain.stamp(doc, axes)
+		return doc
+
+	def test_a_scoped_rule_assigns_only_its_own_lines_tickets_on_save(self):
+		"""RED before: only a lead's line was checked."""
+		rule = fx.ticket_pool([(self.outsider, 1, None)], assigned_by_workflow=0, assign_condition="True",
+		                      **{f"grain_{axis}": fx.GRAIN[axis] for axis in grain.AXES})
+		self.assertFalse(rule.apply_assign(self._ticket(("", "", "")).as_dict()))
+		self.assertTrue(rule.apply_assign(self._ticket(self.line).as_dict()))
+
+	def test_a_scoped_rule_on_a_record_type_with_no_line_still_assigns(self):
+		self.assertFalse(any(grain.own_columns("FCRM Note")))
+		rule = fx.ticket_pool([(self.outsider, 1, None)], document_type="FCRM Note", assigned_by_workflow=0, assign_condition="True",
+		                      grain_vertical=fx.GRAIN["vertical"])
+		note = frappe.get_doc({"doctype": "FCRM Note", "title": "ZZ pool probe"}).insert(ignore_permissions=True)  # authz-ok: tier-c — test fixture
+		self.assertTrue(rule.apply_assign(note.as_dict()))
+
+	def test_a_workflow_draw_skips_an_agent_not_entitled_whatever_the_rule_type_and_tick(self):
+		"""RED before: the draw read no line, picked the outsider, and the step failed."""
+		for strategy in ("Credit Weighted", "Weighted Distribution", "Round Robin", "Load Balancing"):
+			with self.subTest(strategy):
+				rule = fx.ticket_pool([(self.outsider, 100, None), (self.entitled, 1, None)], assigned_by_workflow=0, rule=strategy)
+				self.assertEqual(assignment.draw_from_pool(rule.name, TICKET, self._saved(self.line), self.line)[0], self.entitled)
+
+	def test_a_tickets_own_line_decides_and_its_runs_line_only_when_it_has_none(self):
+		"""RED before: the draw read the ticket's line and the check read the run's, so a valid pick failed the step."""
+		rule = fx.ticket_pool([(self.outsider, 100, None), (self.entitled, 1, None)])
+		elsewhere = ("ZZ no such line", "", "")
+		for own, run in ((self.line, elsewhere), (("", "", ""), self.line)):
+			with self.subTest(own=own):
+				self.assertEqual(assignment.draw_from_pool(rule.name, TICKET, self._saved(own), run)[0], self.entitled)
+
+	def test_a_ticket_no_member_may_hold_leaves_by_nobody_and_never_waits(self):
+		"""RED before: it waited for ever, first in a queue whose pass stops at the first record that waits again."""
+		pool = fx.ticket_pool([(self.outsider, 1, None)], rule="Round Robin", require_checkin=1)
+		for axes, output in ((self.line, "nobody"), (("", "", ""), actions.POOL_WAITING)):
+			with self.subTest(axes=axes):
+				context = {}
+				actions.remember_wrote(context, TICKET, self._saved(axes))
+				params = frappe._dict(action_type="Distribute", assignment_rule=pool.name, target_doctype=TICKET, wait_for_checkin=1)
+				actions.handler_of("Distribute")(params, None, context, (), None)
+				self.assertEqual(context[refs.OUTPUT], output)
+
+	def _saved(self, axes):
+		return self._ticket(axes).save(ignore_permissions=True).name  # authz-ok: tier-c — test fixture

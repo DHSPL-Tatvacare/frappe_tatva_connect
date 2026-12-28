@@ -20,6 +20,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from tatva_connect.automation import actions, fields, subjects
 from tatva_connect.workflow_engine import refs
+from tatva_connect.workflow_engine.tests import fixtures as fx
 
 _LEAD = "CRM Lead"
 _LEAD_NAME = "WF-TARGET-LEAD"
@@ -202,12 +203,11 @@ class TestAssignFromPool(FrappeTestCase):
 
 	def setUp(self):
 		self.lead = frappe.db.get_value(_LEAD, {}, "name")
-		self.users = frappe.get_all(
-			"User", pluck="name", limit=2,
-			filters={"enabled": 1, "user_type": "System User", "name": ["not in", ("Administrator", "Guest")]},
-		)
-		if len(self.users) < 2 or not self.lead:
-			self.skipTest("needs a lead and two enabled users to show a rotation")
+		if not self.lead:
+			self.skipTest("needs a lead to show a rotation")
+		self.users = [fx.make_user(f"w13-pool-{n}@example.invalid") for n in (1, 2)]
+		for user in self.users:
+			frappe.get_doc("User", user).add_roles("System Manager")  # entitled to every line, whichever lead the site holds first
 		# Named, because Assignment Rule prompts for one — frappe throws rather than autonaming it.
 		self.rule = frappe.get_doc({
 			"doctype": "Assignment Rule", "name": "W13 Pool Under Test",

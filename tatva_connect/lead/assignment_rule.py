@@ -1,11 +1,11 @@
 # Copyright (c) 2026, TatvaCare and contributors
 # For license information, please see license.txt
 
-"""Override of core `Assignment Rule`: gate CRM Lead assignment on grain.
+"""Override of core `Assignment Rule`: gate assignment on the record's own grain.
 
-A grain-tagged rule may only fire on a lead whose grain matches every SET axis; a blank axis is a wildcard.
-Stock for non-CRM-Lead rules and for rules with no grain set. Vertical and group are mandatory on a CRM Lead
-rule, `grain_program` is not — one Anaya rule must serve Sigrima, Ujvira, Tukavo and Nivolumab."""
+A grain-tagged rule may only fire on a record whose grain matches every SET axis; a blank axis is a wildcard.
+Stock for rules with no grain set. Vertical and group are mandatory on a CRM Lead rule, `grain_program` is
+not — one Anaya rule must serve Sigrima, Ujvira, Tukavo and Nivolumab."""
 
 import datetime
 import functools
@@ -14,7 +14,7 @@ import frappe
 from frappe import _
 from frappe.automation.doctype.assignment_rule.assignment_rule import AssignmentRule
 from frappe.cache_manager import clear_doctype_map, get_doctype_map, get_doctype_map_key
-from frappe.utils import add_days, cint, get_datetime, get_time, get_weekday, getdate, now_datetime
+from frappe.utils import add_days, cint, comma_and, get_datetime, get_time, get_weekday, getdate, now_datetime
 
 from tatva_connect.access import request_cache
 
@@ -42,12 +42,16 @@ class TatvaAssignmentRule(_BaseRule):
 	def validate(self):
 		super().validate()
 		self._validate_work_shifts()
+		self._validate_untouched_limit()
 
 	def apply_assign(self, doc):
+		from tatva_connect.taxonomy import grain
+
 		# `apply_assign` is core's only assigning step on a save; a workflow pool is drawn from by its Distribute node instead.
 		if self.get("assigned_by_workflow"):
 			return False
-		if self.document_type == "CRM Lead" and not self._lead_grain_matches(doc):
+		# A record type that carries no line has none to hold the rule's scope against.
+		if any(grain.own_columns(self.document_type)) and not grain.row_covers(self.doctype, self, grain.own_of(doc)):
 			return False
 		return super().apply_assign(doc)
 
@@ -63,12 +67,14 @@ class TatvaAssignmentRule(_BaseRule):
 		user = self.get_user(doc)
 		if not user or not frappe.db.exists("User", user):
 			return False
-		assignment.assign_for_system(doctype, name, user, note=frappe.render_template(self.description, doc), assignment_rule=self.name,
+		assignment.assign_for_system(doctype, name, user, note=frappe.render_template(self.description, doc, restrict_globals=True), assignment_rule=self.name,
 		                             date=doc.get(self.due_date_based_on) if self.due_date_based_on else None)
 		self.db_set("last_user", user)  # as core does, for the next round-robin pick
 		return True
 
 	def get_user(self, doc):
+		from tatva_connect.lead import assignment
+
 		if self.rule == CREDIT_WEIGHTED:
 			return self.get_credit_weighted_user(doc)
 		if self.rule == BASED_ON_FIELD:
@@ -77,10 +83,12 @@ class TatvaAssignmentRule(_BaseRule):
 		members, at = self.get(pool), now_datetime()
 		# One read of every member's leave, today and yesterday (a shift that crossed midnight began yesterday), as the Credit Weighted draw reads it.
 		away = leaves([m.user for m in members], add_days(at.date(), -1), at.date(), self._axes())
-		# The one shift test (an open day, inside the member's shift if they carry one, off leave), then here now where the pool requires check-in.
-		present = [m for m in members if self.on_shift_now(m.get("work_shift"), at, m.user, away) is not None and not self.why_absent(m.user, at)]
+		line = self.flags.workflow_line or ()  # set only while a workflow draws
+		# The one shift test (an open day, inside the member's shift if they carry one, off leave), then entitled to a workflow's record, then here now where the pool requires check-in.
+		present = [m for m in members if self.on_shift_now(m.get("work_shift"), at, m.user, away) is not None
+		           and assignment.may_hold(m.user, line) and not self.why_absent(m.user, at)]
 		if not present:
-			return None  # nobody is working now, so the record waits unassigned rather than reach someone away
+			return None  # nobody who may hold it is working now, so the record waits unassigned rather than reach someone away
 		# Every rule draws from the members working now; the grid is narrowed for the draw and restored, as helpdesk's availability filter does.
 		setattr(self, pool, present)
 		try:
@@ -97,9 +105,10 @@ class TatvaAssignmentRule(_BaseRule):
 		from tatva_connect.taxonomy import grain
 
 		members = self._members()  # the rule's own rows, in grid order, from the cached rule frappe clears on its save
-		# A workflow may not give a record to someone not entitled to it (`assignment.assert_entitled`), so its draw reads the record's own line, a ticket's too.
-		by_workflow = self.assigned_by_workflow or exclude
-		axes = grain.own_of(doc) if by_workflow else tuple(doc.get(column) or "" for column in grain.columns(self.document_type))
+		# A workflow may not give a record to someone not entitled to it, so its draw holds to the line `draw_from_pool` checks, and a hand-off to the record's own.
+		axes = self.flags.workflow_line
+		if axes is None:
+			axes = grain.own_of(doc) if exclude else tuple(doc.get(column) or "" for column in grain.columns(self.document_type))
 		at = now_datetime()
 		# One read of every member's leave, today and yesterday (a shift that crossed midnight began yesterday), not one per member.
 		away = leaves([m.user for m in members], add_days(at.date(), -1), at.date(), self._axes())
@@ -126,8 +135,7 @@ class TatvaAssignmentRule(_BaseRule):
 
 	def why_not(self, member, axes, at, away=None):
 		"""The first reason `member` cannot take a lead at `at`, in the draw's own order with the costliest read last; None when they can."""
-		from tatva_connect.access import entitlement
-		from tatva_connect.lead import routing
+		from tatva_connect.lead import assignment, routing
 
 		# On shift, off leave on the shift's start date, and under the cap counted from that start.
 		started = self.on_shift_now(member.work_shift, at, member.user, away)
@@ -137,7 +145,7 @@ class TatvaAssignmentRule(_BaseRule):
 			return PAUSED
 		if not frappe.get_cached_value("User", member.user, "enabled"):
 			return DISABLED
-		if any(axes) and not entitlement.grain_entitled(axes, user=member.user):
+		if not assignment.may_hold(member.user, axes):
 			return NOT_ENTITLED
 		# Cancelled ToDos count toward the cap: a lead handed on later in the shift was still received.
 		if member.daily_cap and frappe.db.count(
@@ -258,6 +266,18 @@ class TatvaAssignmentRule(_BaseRule):
 
 		return tuple(self.get(column) if column else None for column in grain.columns(self.doctype))
 
+	def _validate_untouched_limit(self):
+		"""The limit counts only records routing can call untouched; on any other type it would limit nobody."""
+		from tatva_connect.lead import routing
+
+		if self.rule == CREDIT_WEIGHTED and cint(self.get("max_untouched")) and self.document_type not in routing.UNTOUCHED_OF:
+			frappe.throw(
+				_("{0} works only for {1}. Clear it to save this rule.").format(
+					_(self.meta.get_label("max_untouched")), comma_and([_(doctype) for doctype in routing.UNTOUCHED_OF], add_quotes=False)
+				),
+				title=_("Limit not available"),
+			)
+
 	def _validate_work_shifts(self):
 		"""A member's shift must cover this pool's grain, the same rule a holiday list or a leave row is matched by."""
 		for row in self.get("weighted_users") or []:
@@ -266,17 +286,6 @@ class TatvaAssignmentRule(_BaseRule):
 					_("Row {0}: shift {1} belongs to another grain than this pool.").format(row.idx, row.work_shift),
 					title=_("Shift outside the pool's grain"),
 				)
-
-	def _lead_grain_matches(self, doc):
-		for rule_field, lead_field in (
-			("grain_vertical", "custom_vertical"),
-			("grain_group", "custom_group"),
-			("grain_program", "custom_current_program"),
-		):
-			rule_value = self.get(rule_field)
-			if rule_value and doc.get(lead_field) != rule_value:
-				return False
-		return True
 
 
 def member_grid(rule):

@@ -377,7 +377,7 @@ def _action_assign_to_user(action, lead, context, axes, trigger_doc):
 POOL = "Pool"
 # A node ticking Wait for a rep to check in keeps a lead nobody can take: Distribute leaves by this undrawn output and the journey parks on this marker, correlated by pool.
 POOL_WAITING, POOL_SIGNAL = "waiting", "pool.room"
-# The records Reassign after can move: the ones `routing._HELD` knows how to call unworked, locked by a test.
+# The records Reassign after can move: the ones `routing.UNTOUCHED_OF` knows how to call unworked, locked by a test.
 REASSIGNABLE = (fields.LEAD_DT, TICKET)
 
 
@@ -408,8 +408,10 @@ def _action_distribute(action, lead, context, axes, trigger_doc):
 		reason = (f"{assignment.ASSIGNED}{user}" if user else "no one in the pool can take it now") + assignment.skipped_note(passed_over)
 	context["assigned_to"] = user or None
 	context["opens_at"] = opens_at
-	# Only a lead the pool could not give out waits, on a node that ticks it, and never on a pool no shift will open.
+	# Only a record the pool could not give out waits, on a node that ticks it, and never on a pool no shift will open or none of whose members may hold it.
 	waits = not user and not skipped and action.wait_for_checkin and not (window_closed and not opens_at)
+	if waits and not window_closed and assignment.nobody_may_hold(action.assignment_rule, doctype, name, axes):
+		waits, reason = False, f"no one in the pool is entitled to this {doctype}'s business line"
 	context[refs.OUTPUT] = "assigned" if user else POOL_WAITING if waits else "closed" if opens_at else "nobody"
 	if drawn and action.reassign_after and doctype in REASSIGNABLE:
 		now = frappe.utils.now_datetime()
@@ -1298,7 +1300,7 @@ VERBS = {
 			{"name": "assignment_rule", "label": "Pool", "help": "Who is in the pool, their weights, daily caps, shifts and whose turn it is are the rule's own settings, under Assignment Rule. Tick Assigned by a workflow on it so a save never assigns from it. When no shift is open the record leaves by closed. Pick a rule made for the record in Write to.", "type": "Link", "link": "Assignment Rule", "reqd": True,
 			 "of_target": {"field": "target_doctype", "column": "document_type"}},
 			{"name": "only_when", "advanced": True, "label": "Only when", "help": "Which leads this node distributes. Any lead field can be tested, including section fields such as UTM Disease. Leave it blank for every lead that reaches it.", "type": "Predicate"},
-			{"name": "wait_for_checkin", "advanced": True, "label": "Wait for a rep to check in", "help": "Off: a lead nobody can take leaves by nobody, or by closed when no shift is open. On: it waits inside this node and is distributed the moment a pool member checks in, a shift opens, or a member starts or closes a task.", "type": "Check"},
+			{"name": "wait_for_checkin", "advanced": True, "label": "Wait for a rep to check in", "help": "Off: a lead nobody can take leaves by nobody, or by closed when no shift is open. On: it waits inside this node and is distributed the moment a pool member checks in, a shift opens, or a member starts or closes a task. One no pool member is entitled to never waits; it leaves by nobody.", "type": "Check"},
 			{"name": "reassign_after", "advanced": True, "label": "Reassign after", "help": "Blank does nothing. Set, a record this node assigns whose holder has not worked it by then goes to the next person the pool can give it to. A lead is worked by starting its task or calling it, and its task moves too; a ticket, by replying or changing its status. Credit Weighted pools only. Works on a lead or a ticket.", "type": "Duration",
 			 "target_only": REASSIGNABLE},
 			{"name": "reassign_limit", "advanced": True, "label": "Move at most", "help": "How many times one record may move under Reassign after. Blank moves it at most 3 times.", "type": "Select",
