@@ -10,6 +10,7 @@ from frappe.desk.search import search_link
 from frappe.flow import ToolContext, tool
 
 from tatva_connect.authoring import lifecycle
+from tatva_connect.flow.approval import person_approves
 from tatva_connect.mcp import palette, words
 from tatva_connect.taxonomy import grain
 from tatva_connect.workflow_engine import context, registry
@@ -196,10 +197,15 @@ def _draft_card(args):
 	return "\n".join(lines) + "\n\n" + "\n".join(f"- {line}" for line in changes)
 
 
-@tool(requires_confirmation=True, confirm_prompt=_draft_card)
+@person_approves(_draft_card)
 def save_workflow_draft(workflow_name: str, nodes: list[dict], modified: str | None = None, *, ctx: ToolContext) -> dict:
 	"""Create a Draft workflow, or change an existing Draft of that name, and return `problems`, what still blocks a publish, and `same_start`, live workflows the same change would start too.
 	Each node is {node_id, node_type, config: {setting: value}, edges: [{from_output, to_node}]}. The nodes replace the whole workflow, so to change an existing one send every node read_workflow returned, with only the asked changes, and its `modified`."""
+	return write_draft(workflow_name, nodes, modified)
+
+
+def write_draft(workflow_name, nodes, modified=None):
+	"""The save itself: a new Draft, or a Draft changed only over the copy that was read."""
 	name = _existing(workflow_name)
 	if name and not modified and api.get_workflow(name)["nodes"]:
 		frappe.throw(_("{0} already has steps. Read it with read_workflow, then save with its modified value.").format(workflow_name))

@@ -11,6 +11,7 @@ import frappe
 from frappe import _
 from frappe.flow import ToolContext, tool
 
+from tatva_connect.flow.approval import person_approves
 from tatva_connect.mcp import desk
 from tatva_connect.smart_setup import api, bundle, parts
 from tatva_connect.taxonomy import grain
@@ -61,7 +62,7 @@ def _copy_card(args):
 		args.get("source_grain"), args.get("target_grain"))
 
 
-@tool(requires_confirmation=True, confirm_prompt=_copy_card)
+@person_approves(_copy_card)
 def test_grain_copy(source_grain: str, target_grain: str, *, ctx: ToolContext) -> dict:
 	"""Create a Smart Setup that copies one grain's setup onto another existing grain, and start its test. Read the result with read_grain_copy."""
 	_axes(source_grain)

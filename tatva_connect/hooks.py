@@ -633,6 +633,7 @@ flow_tools = [
 	*(f"tatva_connect.mcp.flow_tools.{name}" for name in ("search_handbook", "read_handbook_page")),
 	*(f"tatva_connect.workflows.flow_tools.{name}" for name in ("list_workflow_nodes", "get_workflow_node", "find_workflows", "read_workflow", "find_workflow_fields", "find_setup_records", "check_workflow_outputs", "save_workflow_draft")),
 	*(f"tatva_connect.smart_setup.flow_tools.{name}" for name in ("list_grains", "check_grain", "list_grain_records", "test_grain_copy", "read_grain_copy")),
+	*(f"tatva_connect.flow.tools.{name}" for name in ("handbook", "find_setup", "read_setup", "check_setup", "try_setup", "save_setup")),
 ]
 
 after_migrate = [
