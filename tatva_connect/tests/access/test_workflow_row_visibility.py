@@ -9,7 +9,7 @@ from tatva_connect.access import visibility
 from tatva_connect.automation.registry import AUTOMATIONS
 from tatva_connect.tests.workflow_engine.fixtures import set_switch
 
-WORKFLOW_DOCTYPES = ("CRM Workflow Journey", "CRM Workflow Signal", "CRM Workflow Step Log", "CRM Workflow Version")
+WORKFLOW_DOCTYPES = ("CRM Workflow Journey", "CRM Workflow Signal", "CRM Workflow Step Log", "CRM Workflow Version", "CRM Workflow Node")
 USER = "vis.probe@example.test"
 
 

@@ -52,4 +52,12 @@ def has_version_permission(doc, ptype, user):
 	return visibility.scoped_has_permission(doc, ptype, user)
 
 
+def get_node_permission_query_conditions(user=None):
+	return visibility.scoped_pqc("CRM Workflow Node", user)
+
+
+def has_node_permission(doc, ptype, user):
+	return visibility.scoped_has_permission(doc, ptype, user)
+
+
 # The Workflows surface gate lives in access/surfaces.py with every other one — the CRM Workflow read DocPerm, asked once there.

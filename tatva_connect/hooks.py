@@ -242,6 +242,7 @@ permission_query_conditions = {
 	"CRM Workflow Signal": "tatva_connect.workflow_engine.permissions.get_signal_permission_query_conditions",
 	"CRM Workflow Step Log": "tatva_connect.workflow_engine.permissions.get_step_log_permission_query_conditions",
 	"CRM Workflow Version": "tatva_connect.workflow_engine.permissions.get_version_permission_query_conditions",
+	"CRM Workflow Node": "tatva_connect.workflow_engine.permissions.get_node_permission_query_conditions",
 	# Smart Views: restrictive backstop — the SAME predicate the SPA endpoints grant through (smartview/permissions.py), so Desk can never see more than the app door.
 	"CRM Smart View": "tatva_connect.smartview.permissions.get_smart_view_permission_query_conditions",
 	# A ticket's task is listed exactly when its ticket is, by helpdesk's own ticket rule.
@@ -265,6 +266,7 @@ has_permission = {
 	"CRM Workflow Signal": "tatva_connect.workflow_engine.permissions.has_signal_permission",
 	"CRM Workflow Step Log": "tatva_connect.workflow_engine.permissions.has_step_log_permission",
 	"CRM Workflow Version": "tatva_connect.workflow_engine.permissions.has_version_permission",
+	"CRM Workflow Node": "tatva_connect.workflow_engine.permissions.has_node_permission",
 	"FCRM Note": "tatva_connect.notes.permissions.has_note_permission",
 	"WhatsApp Message": "tatva_connect.whatsapp.permissions.has_whatsapp_message_permission",
 	"HD Ticket Task": "tatva_connect.helpdesk.tasks.has_task_permission",

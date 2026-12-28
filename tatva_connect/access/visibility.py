@@ -306,6 +306,11 @@ SCOPED = {
 		WORKFLOW_SWITCH,
 		[ViaSibling("workflow", "CRM Workflow")],
 	),
+	# A Node is the same graph while it is still being drawn, so it is visible exactly when its workflow is.
+	"CRM Workflow Node": Scope(
+		WORKFLOW_SWITCH,
+		[ViaSibling("workflow", "CRM Workflow")],
+	),
 	# Not switchable: a rep builds and shares these, so the scope has never been dormant and a switch would imply it could be.
 	"CRM Smart View": Scope(
 		None,
