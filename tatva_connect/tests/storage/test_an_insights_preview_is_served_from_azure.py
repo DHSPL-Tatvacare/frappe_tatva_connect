@@ -53,3 +53,11 @@ class TestAnInsightsPreviewIsServedFromAzure(SeamCase):
 	def test_the_file_goes_with_its_dashboard(self):
 		frappe.delete_doc(DASHBOARD, self.dashboard.name)
 		self.assertFalse(frappe.db.exists("File", {"file_url": self.url}))
+
+	def test_a_preview_still_on_local_disk_is_served_from_an_address_with_a_cache_buster(self):
+		self._toggle(_OFFLOAD, 0)
+		frappe.delete_doc("File", frappe.db.exists("File", {"file_url": self.url}))
+		file = frappe.get_doc({"doctype": "File", "file_name": f"{self.dashboard.name}-preview.jpeg", "content": self.jpeg, "is_private": 1}).insert()
+		self.assertFalse(blob_key_from_url(file.file_url))
+		self.dashboard.db_set("preview_image", f"{file.file_url}?5b70")
+		self.assertEqual(self.served(), file.get_content())

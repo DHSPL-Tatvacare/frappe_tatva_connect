@@ -32,10 +32,11 @@ class TatvaInsightsDashboardv3(InsightsDashboardv3):
 
 @frappe.whitelist(methods=["GET"])
 def get_dashboard_preview(dashboard: str):
-	"""Upstream's endpoint and gates; it cuts the stored URL at its `?`, which an offloaded file's URL carries, so the file is found by the whole URL."""
+	"""Upstream's endpoint and gates; it cuts the stored URL at its `?`, which an offloaded file's URL carries, so the whole URL is tried too."""
 	name = resolve_for_read(DASHBOARD, dashboard)
 	url = frappe.db.get_value(DASHBOARD, name, "preview_image")
-	file = url and frappe.db.exists("File", {"file_url": url, "is_private": 1})
+	# A file on local disk is stored without the `?` part, an offloaded one with it.
+	file = url and frappe.db.exists("File", {"file_url": ["in", [url, url.partition("?")[0]]], "is_private": 1})
 	if not file or name not in same_rows_for_every_reader([name]):
 		not_found()
 	doc = frappe.get_doc("File", file)
