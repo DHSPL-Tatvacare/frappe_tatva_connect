@@ -24,6 +24,7 @@ x-bench: &bench
     - sites:/home/frappe/frappe-bench/sites
     # Shared so frappe's scheduler file lock (config/scheduler_process) is ONE lock: every worker-pool also starts a scheduler, and per-container locks ran five.
     - bench-config:/home/frappe/frappe-bench/config
+    - flow-runtime:/home/frappe/frappe-bench/flow-server   # LOCAL: Flow's socket, shared by the bench services
     - ${CONNECT_REPO:-..}:/home/frappe/frappe-bench/apps/tatva_connect
     - ${CRM_REPO:-../../frappe_tatva_crm}:/home/frappe/frappe-bench/apps/crm
     - ${HELPDESK_REPO:-../../frappe_tatva_helpdesk}:/home/frappe/frappe-bench/apps/helpdesk
@@ -62,6 +63,8 @@ services:
         if [ -d "sites/${SITE_NAME:-dev.localhost}" ]; then bench --site ${SITE_NAME:-dev.localhost} set-config host_name "http://${SITE_NAME:-dev.localhost}:${APP_PUBLISH:-8080}"; fi;
         bench set-config -gp developer_mode 1;
         bench set-config -gp mute_emails 1;
+        bench set-config -g flow_server_manager supervisor;
+        bench set-config -g flow_server_url "http://backend:8000";
     environment:
       DB_HOST: db                                  # LOCAL: the db service below
       DB_PORT: 3306
@@ -156,6 +159,18 @@ services:
   workflow-scheduler:
     <<: *bench
     command: bench --site ${SITE_NAME:-dev.localhost} execute tatva_connect.workflow_engine.wakeups.run_wake_scheduler
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  # LOCAL: Frappe Flow's AI server. OFF unless started by name.
+  flow-server:
+    <<: *bench
+    profiles: ["flow"]
+    command: ["bash", "-c", "rm -f flow-server/daemon.pid flow-server/flow.sock; exec bench flow-server serve"]
+    environment:
+      FLOW_SERVER_MANAGER: supervisor
     deploy:
       resources:
         limits:
@@ -264,6 +279,11 @@ services:
 volumes:
   sites:
   bench-config:
+  flow-runtime:   # LOCAL: in memory, owned by frappe (uid 1000)
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=1000,gid=1000,mode=0700"
   clamav-db:
   db-data:            # LOCAL
   redis-queue-data:   # LOCAL
