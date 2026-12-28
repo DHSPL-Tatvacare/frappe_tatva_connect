@@ -8,12 +8,15 @@ Run:
     bench --site dev.localhost run-tests --app tatva_connect \
         --module tatva_connect.tests.activity.test_rail_supplier_parity
 """
+from unittest.mock import patch
+
 import frappe
 from frappe.desk.form import assign_to
 from frappe.tests.utils import FrappeTestCase
 
 from tatva_connect.activity import timeline
 from tatva_connect.api import activities, partner
+from tatva_connect.telephony import bridge
 from tatva_connect.tests.activity.test_timeline_index import _file_on
 
 
@@ -46,6 +49,10 @@ class TestBothSuppliersDrawTheSameRail(FrappeTestCase):
 		task.reload()
 		task.status = "Done"
 		task.save(ignore_permissions=True)  # authz-ok: tier-a — test fixture
+		# The call button's own writer; its commit is held so tearDown's rollback still removes the lead.
+		with patch.object(frappe.db, "commit"):
+			self.call = bridge._new_call_log("9000000075", "100", None, "CRM Lead", self.lead.name, "Acefone",
+											 caller="Administrator", call_type="Click to Call")
 		self._save(lambda d: setattr(d, "website", None))
 		timeline.rebuild(self.lead.name)
 
@@ -82,6 +89,11 @@ class TestBothSuppliersDrawTheSameRail(FrappeTestCase):
 			with self.subTest(picked=picked):
 				self.assertEqual([_seen(r) for r in indexed], [_seen(r) for r in merged])
 				self.assertEqual(indexed_total, merged_total)
+
+	def test_a_click_to_call_is_one_line(self):
+		"""Its row carries both a reference and a link to the lead, and crm's list returns it once for each."""
+		rows, _total = activities._rail_from_merge(self.lead.name, 50, "creation desc")
+		self.assertEqual([r["name"] for r in rows if r["kind"] == "call"], [self.call.name])
 
 	def test_a_file_is_a_line_only_when_filed_on_the_lead(self):
 		rows, _total = activities._rail_from_merge(self.lead.name, 50, "creation desc")

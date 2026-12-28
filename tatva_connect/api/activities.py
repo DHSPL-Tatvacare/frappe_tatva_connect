@@ -156,7 +156,8 @@ def _label_external_agents(calls):
 @frappe.whitelist()
 def get_activities(name: str):
 	activities, calls, notes, tasks, attachments = _native_get_activities(name)
-	calls = _label_external_agents(list(calls))
+	# crm lists a call once per link it carries, and a click-to-call holds both its reference and a link to this lead.
+	calls = _label_external_agents(list({c["name"]: c for c in calls}.values()))
 	logged = lead_timeline(name)
 	logged_names = {e["name"] for e in logged}
 	plain_tasks = [t for t in tasks if t.get("name") not in logged_names]
