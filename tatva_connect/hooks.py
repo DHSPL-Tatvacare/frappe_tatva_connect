@@ -172,6 +172,8 @@ override_whitelisted_methods = {
 	# Insights spreadsheet import is off: client-named tables overwrite each other and the upload leaves a File nothing owns. The file layer is untouched.
 	"insights.api.get_file_data": "tatva_connect.access.insights_uploads.get_file_data",
 	"insights.api.import_csv_data": "tatva_connect.access.insights_uploads.import_csv_data",
+	# A dashboard preview kept in Azure has a `?` in its URL, where the native endpoint cuts it.
+	"insights.api.view.get_dashboard_preview": "tatva_connect.access.insights_dashboard.get_dashboard_preview",
 	# VAPT hardening — LMS (internal training, Mode 2): allow_guest + engine-bypass catalog reads; the
 	# wrapper NARROWS a non-privileged caller to what they are IN (access/lms_visibility.py) and strips
 	# the creator email from job details. Can't be locked via DocPerm (methods bypass the engine).
