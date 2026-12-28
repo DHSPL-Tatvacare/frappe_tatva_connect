@@ -626,6 +626,13 @@ scheduler_events = {
 # Runs after frappe registers new modules and before it syncs files: a module map cached before the module existed would skip its reports, workspaces and sidebars.
 before_migrate = ["tatva_connect.schema_setup.refresh_module_map"]
 
+# Each Frappe Flow `@tool` this app offers; Flow writes them as locked rows on migrate, and an agent has only the ones a site attaches. A Frappe without Flow never reads this.
+flow_tools = [
+	*(f"tatva_connect.mcp.flow_tools.{name}" for name in ("search_handbook", "read_handbook_page")),
+	*(f"tatva_connect.workflows.flow_tools.{name}" for name in ("list_workflow_nodes", "get_workflow_node", "find_workflows", "read_workflow", "find_workflow_fields", "find_setup_records", "check_workflow_outputs", "save_workflow_draft")),
+	*(f"tatva_connect.smart_setup.flow_tools.{name}" for name in ("list_grains", "check_grain", "list_grain_records", "test_grain_copy", "read_grain_copy")),
+]
+
 after_migrate = [
 	# FIRST: field_target routes through these rows, and apply_schema below runs steps that ask it. Seeded ahead of everything so no step ever sees an empty catalog. Its own inputs are CRM Task columns, which sync_fixtures has already landed by now.
 	"tatva_connect.taxonomy.task_field_seed.ensure_rows",
