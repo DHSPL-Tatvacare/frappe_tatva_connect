@@ -233,6 +233,12 @@
   "CRM Lead": {
     "columns": [
       {
+        "key": "name",
+        "label": "Lead ID",
+        "type": "Data",
+        "width": "10rem"
+      },
+      {
         "key": "lead_name",
         "label": "Full Name",
         "type": "Data",
@@ -349,10 +355,9 @@
         "width": "9rem"
       },
       {
-        "key": "gender",
+        "key": "custom_gender",
         "label": "Gender",
-        "options": "Gender",
-        "type": "Link",
+        "type": "Data",
         "width": "7rem"
       },
       {
@@ -406,7 +411,7 @@
       "email",
       "custom_city",
       "custom_state",
-      "gender",
+      "custom_gender",
       "custom_patient_id",
       "custom_prospectactivitydate_max",
       "custom_last_report_date",

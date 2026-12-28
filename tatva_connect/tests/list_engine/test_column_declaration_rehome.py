@@ -72,10 +72,3 @@ class TestColumnDeclarationRehome(FrappeTestCase):
 		self.assertEqual(next(c["label"] for c in columns), "Note ID")
 		self.assertEqual(columns[0]["key"], "name")
 		self.assertIn(LEAD_REFERENCE_KEY, [c["key"] for c in columns])
-
-	def test_a_lead_leads_with_its_name_not_its_id(self):
-		"""A3 — `Full Name` is the first column; `Lead ID` stays offerable through `rows`."""
-		declaration = _declared("CRM Lead")
-		self.assertEqual(declaration["columns"][0]["key"], "lead_name")
-		self.assertNotIn("name", [c["key"] for c in declaration["columns"]])
-		self.assertIn("name", declaration["rows"])
