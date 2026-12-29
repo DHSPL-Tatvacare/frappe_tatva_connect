@@ -635,7 +635,7 @@ flow_tools = [
 	*(f"tatva_connect.smart_setup.flow_tools.{name}" for name in ("list_grains", "check_grain", "list_grain_records", "test_grain_copy", "read_grain_copy")),
 	*(f"tatva_connect.flow.tools.{name}" for name in ("handbook", "find_setup", "read_setup", "check_setup", "try_setup", "save_setup")),
 ]
-# The three TatvaCare agents, synced by Flow after migrate with their skills from `skills/`; none on a site without a Flow server or model.
+# The four TatvaCare agents, synced by Flow after migrate with their skills from `skills/`; none on a site without a Flow server or model.
 flow_agents = ["tatva_connect.flow.agents.agents"]
 
 after_migrate = [
