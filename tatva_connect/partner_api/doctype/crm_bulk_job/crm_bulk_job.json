@@ -30,7 +30,7 @@
  ],
  "fields": [
   {"fieldname": "partner", "fieldtype": "Link", "options": "User", "label": "Partner", "in_list_view": 1, "read_only": 1, "search_index": 1},
-  {"fieldname": "operation", "fieldtype": "Select", "options": "lead_create\nactivity_create\nlead_import", "label": "Operation", "in_list_view": 1, "read_only": 1},
+  {"fieldname": "operation", "fieldtype": "Select", "options": "lead_create\nactivity_create\nlead_import\ncall_evaluate", "label": "Operation", "in_list_view": 1, "read_only": 1},
   {"fieldname": "input_format", "fieldtype": "Select", "options": "inline\ncsv\njsonl\nxlsx", "label": "Input Format", "read_only": 1},
   {"fieldname": "status", "fieldtype": "Select", "options": "Open\nUploadComplete\nInProgress\nJobComplete\nFailed\nAborted", "label": "Status", "default": "UploadComplete", "in_list_view": 1, "read_only": 1, "search_index": 1},
   {"fieldname": "cancel_requested", "fieldtype": "Check", "label": "Cancel Requested", "default": "0", "read_only": 1},
@@ -50,7 +50,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-10-24 12:00:00.000000",
+ "modified": "2026-12-30 01:48:40.585020",
  "modified_by": "Administrator",
  "module": "Partner API",
  "name": "CRM Bulk Job",

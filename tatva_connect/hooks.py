@@ -848,6 +848,8 @@ fixtures = [
 		"Webhook-send_when",
 		# Retire a lead source without deleting it; `disabled` is the field frappe's Link search hides.
 		"CRM Lead Source-disabled",
+		# The one Flow Model call evaluation transcribes with; storage.call_ai reads it.
+		"Flow Model-custom_speech_model",
 		"Assignment Rule-scope_section",
 		"Assignment Rule-grain_vertical",
 		"Assignment Rule-grain_group",

@@ -46,6 +46,7 @@ _OPERATIONS = ("lead_create", "activity_create")  # Phase 1-2; call/note/file_at
 _FORMATS = ("inline", "csv", "jsonl", "xlsx")  # csv/xlsx are tabular; activity nesting needs jsonl
 _NON_TERMINAL = ("Open", "UploadComplete", "InProgress")
 _TERMINAL = ("JobComplete", "Failed", "Aborted")
+CALL_EVALUATE = "call_evaluate"  # storage.call_ai's jobs: their calls settle themselves, so they take no submit slot and no reaper watches them
 _JOB_TIMES = ("submitted_at", "started_at", "finished_at")  # read through the one partner timestamp shape
 
 
@@ -123,13 +124,13 @@ def queue_pressure(user, per_caller):
 	`per_caller` asks for the caller's OWN cap as well as the shared one: true for a partner and for a
 	Desk operator, false only for a trusted sysmgr calling the API with no mapping."""
 	cfg = _cfg()
-	if per_caller and frappe.db.count("CRM Bulk Job", {"partner": user, "status": ["in", _NON_TERMINAL]}) \
+	if per_caller and frappe.db.count("CRM Bulk Job", {"partner": user, "status": ["in", _NON_TERMINAL], "operation": ["!=", CALL_EVALUATE]}) \
 			>= cfg["async_concurrent_jobs_per_partner"]:
 		return ("rate_limited", _(
 			"This API key already has {0} jobs in flight, which is the most it may hold at once. Poll "
 			"partner_bulk_job.get until one reaches a terminal state, then submit this job again."
 		).format(cfg["async_concurrent_jobs_per_partner"]), 429)
-	if frappe.db.count("CRM Bulk Job", {"status": ["in", _NON_TERMINAL]}) >= cfg["async_global_queue_max"]:
+	if frappe.db.count("CRM Bulk Job", {"status": ["in", _NON_TERMINAL], "operation": ["!=", CALL_EVALUATE]}) >= cfg["async_global_queue_max"]:
 		return ("server_busy", _(
 			"The bulk-job queue is holding its maximum of {0} jobs and this one was not accepted. "
 			"Nothing was submitted; retry after the number of seconds given in `error.retry_after`."

@@ -793,6 +793,19 @@ AUTOMATIONS = [
 		requires="Bulk::Jobs::engine",
 	),
 	Auto(
+		key="Bulk::Jobs::evaluation",
+		fires_on="Provider call",
+		trigger_detail="storage/call_ai · Call Logs app request; one drain on the bulk lane; Flow run callback",
+		purpose=(
+			"Turns chosen call recordings into text and scores each call against a rubric with Flow. "
+			"Calls run one after another on the bulk lane, and the person who asked gets a bell notice "
+			"when the batch ends. When this is off, no call can be sent for evaluation."
+		),
+		# The gate lives inside storage/call_ai.request, not a doc_event; the drain and Flow's callback are not hooks either.
+		backs=[],
+		requires="Bulk::Jobs::engine",
+	),
+	Auto(
 		key="Bulk::Jobs::partners",
 		requires="Bulk::Jobs::engine",
 		fires_on="Provider call",

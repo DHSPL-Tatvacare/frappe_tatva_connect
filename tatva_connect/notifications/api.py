@@ -53,6 +53,7 @@ _TYPES = (
 	(dispatch.LEAD_MOVING_SOON, "Work moving soon", "A lead or ticket of yours moves to someone else soon unless you work it: start its task or call the lead, reply on the ticket or change its status."),
 	(dispatch.LEAD_MOVED, "Work moved", "A lead or ticket of yours moved to someone else because it was not worked in time."),
 	(dispatch.WORK_WAITING, "Work waiting", "Leads or tickets in your lines wait in a pool with nobody here to take them."),
+	(dispatch.EVALUATION_DONE, "Evaluation done", "Calls you sent for AI evaluation are scored."),
 )
 # The rows an agent can receive, for Helpdesk's own settings page; the CRM's page asks for no app and keeps every row.
 _APP_TYPES = {"helpdesk": {"Assignment", "Mention", dispatch.TASK_DUE_SOON, dispatch.TASK_OVERDUE, dispatch.LEAD_MOVING_SOON, dispatch.LEAD_MOVED, dispatch.WORK_WAITING}}

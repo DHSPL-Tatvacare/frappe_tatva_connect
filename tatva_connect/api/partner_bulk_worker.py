@@ -15,6 +15,7 @@ from frappe.utils import add_to_date, now_datetime
 from frappe.utils.background_jobs import get_queue_list
 
 from tatva_connect import tabular
+from tatva_connect.api import partner_bulk_job
 from tatva_connect.api._base import (
 	_ASYNC_BULK,
 	ASYNC_BULK_QUEUE,
@@ -367,7 +368,7 @@ def reap_stranded_jobs():
 	timeout = _cfg()["async_job_timeout_seconds"]
 	cutoff = add_to_date(now_datetime(), seconds=-timeout)
 	stranded = due_now("CRM Bulk Job", "started_at", before=cutoff,
-	                   filters=[["status", "=", "InProgress"]], pluck="name")
+	                   filters=[["status", "=", "InProgress"], ["operation", "!=", partner_bulk_job.CALL_EVALUATE]], pluck="name")
 	for name in stranded:
 		_purge_payload(frappe.get_doc("CRM Bulk Job", name))
 		finish_job(name, "Failed", error=_(

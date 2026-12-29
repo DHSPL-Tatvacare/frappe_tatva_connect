@@ -5,6 +5,7 @@ from crm.fcrm.doctype.crm_notification.crm_notification import notify_user
 from tatva_connect import automation
 from tatva_connect.notifications import batch
 from tatva_connect.notifications.types import (  # the types we write, re-exported for every trigger
+	EVALUATION_DONE,
 	LEAD_MOVED,
 	LEAD_MOVING_SOON,
 	MISSED_CALL,

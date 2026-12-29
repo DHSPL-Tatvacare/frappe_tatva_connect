@@ -54,5 +54,13 @@
   "enabled": 1,
   "docstatus": 0,
   "modified": "2026-10-29 12:00:00.000000"
+ },
+ {
+  "doctype": "Notification Type",
+  "name": "Evaluation Done",
+  "type_name": "Evaluation Done",
+  "enabled": 1,
+  "docstatus": 0,
+  "modified": "2026-12-30 01:48:40.585020"
  }
 ]

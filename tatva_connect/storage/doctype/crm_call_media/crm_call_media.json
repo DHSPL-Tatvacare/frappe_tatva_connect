@@ -21,7 +21,16 @@
   "recording_ref_url",
   "recording_attempts",
   "recording_next_attempt_at",
-  "recording_error"
+  "recording_error",
+  "section_evaluation",
+  "evaluation_state",
+  "evaluation_rubric",
+  "evaluation_requested_by",
+  "column_evaluation",
+  "evaluation_job",
+  "evaluation_run",
+  "evaluation_error",
+  "evaluation_result"
  ],
  "fields": [
   {
@@ -131,11 +140,77 @@
    "label": "Last Fetch Error",
    "read_only": 1,
    "description": "Why the last download attempt failed."
+  },
+  {
+   "fieldname": "section_evaluation",
+   "fieldtype": "Section Break",
+   "label": "Evaluation"
+  },
+  {
+   "fieldname": "evaluation_state",
+   "fieldtype": "Select",
+   "label": "Evaluation State",
+   "options": "\nQueued\nTranscribing\nEvaluating\nDone\nFailed",
+   "read_only": 1,
+   "search_index": 1,
+   "in_list_view": 1,
+   "description": "Where this call is in transcription and scoring. Blank when nobody has asked."
+  },
+  {
+   "fieldname": "evaluation_rubric",
+   "fieldtype": "Link",
+   "label": "Rubric",
+   "options": "Flow Skill",
+   "read_only": 1,
+   "description": "The Flow Skill the call is scored against."
+  },
+  {
+   "fieldname": "evaluation_requested_by",
+   "fieldtype": "Link",
+   "label": "Requested By",
+   "options": "User",
+   "read_only": 1,
+   "description": "Whose Flow access the scoring runs with."
+  },
+  {
+   "fieldname": "column_evaluation",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "evaluation_job",
+   "fieldtype": "Link",
+   "label": "Bulk Job",
+   "options": "CRM Bulk Job",
+   "read_only": 1,
+   "search_index": 1,
+   "description": "The bulk job this call was queued in."
+  },
+  {
+   "fieldname": "evaluation_run",
+   "fieldtype": "Link",
+   "label": "Flow Run",
+   "options": "Flow Run",
+   "read_only": 1,
+   "description": "The Flow run that scored the call: its reply, tokens and time."
+  },
+  {
+   "fieldname": "evaluation_error",
+   "fieldtype": "Small Text",
+   "label": "Evaluation Error",
+   "read_only": 1,
+   "description": "Why the last evaluation failed."
+  },
+  {
+   "fieldname": "evaluation_result",
+   "fieldtype": "JSON",
+   "label": "Evaluation Result",
+   "read_only": 1,
+   "description": "The score: summary, total and one row per rubric criterion."
   }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-08-13 20:52:06.767561",
+ "modified": "2026-12-30 01:48:40.585020",
  "module": "Storage",
  "name": "CRM Call Media",
  "naming_rule": "By fieldname",

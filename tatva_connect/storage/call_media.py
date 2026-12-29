@@ -284,11 +284,11 @@ def media_for(call):
 	row = frappe.db.get_value(
 		MEDIA_DT, call,
 		["recording_state", "recording_file", "recording_source", "transcript_source", "summary", "text",
-		 "segments"],
+		 "segments", "evaluation_state", "evaluation_rubric", "evaluation_result", "evaluation_error"],
 		as_dict=True,
 	)
 	if not row:
-		return {"call": call, "recording": None, "transcript": None}
+		return {"call": call, "recording": None, "transcript": None, "evaluation": None}
 
 	recording = {"state": row.recording_state or None, "source": row.recording_source, "url": None,
 	             "file_name": None, "download_url": None}
@@ -310,7 +310,11 @@ def media_for(call):
 			"text": row.text,
 			"segments": frappe.parse_json(row.segments) or [],
 		}
-	return {"call": call, "recording": recording, "transcript": transcript}
+	evaluation = None
+	if row.evaluation_state:
+		evaluation = {"state": row.evaluation_state, "rubric": row.evaluation_rubric,
+		              "result": frappe.parse_json(row.evaluation_result) or None, "error": row.evaluation_error}
+	return {"call": call, "recording": recording, "transcript": transcript, "evaluation": evaluation}
 
 
 def provider_of(call):
