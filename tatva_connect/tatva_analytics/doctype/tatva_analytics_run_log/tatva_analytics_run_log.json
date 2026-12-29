@@ -16,10 +16,10 @@
   "secs",
   "time_section",
   "started_at",
-  "watermark_from",
+  "watermark_to",
   "time_column",
   "ended_at",
-  "watermark_to",
+  "watermark_from",
   "rows_section",
   "rows_changed",
   "rows_column",
@@ -33,8 +33,7 @@
   {
    "fieldname": "run_section",
    "fieldtype": "Section Break",
-   "label": "Run",
-   "description": "Which job ran, why, and how it ended."
+   "label": "Run"
   },
   {
    "fieldname": "job",
@@ -77,8 +76,7 @@
   {
    "fieldname": "time_section",
    "fieldtype": "Section Break",
-   "label": "Time",
-   "description": "When it ran, and the window of source changes it read."
+   "label": "Time"
   },
   {
    "fieldname": "started_at",
@@ -89,9 +87,9 @@
    "search_index": 1
   },
   {
-   "fieldname": "watermark_from",
+   "fieldname": "watermark_to",
    "fieldtype": "Datetime",
-   "label": "Read changes after",
+   "label": "Up to",
    "read_only": 1
   },
   {
@@ -105,16 +103,15 @@
    "read_only": 1
   },
   {
-   "fieldname": "watermark_to",
+   "fieldname": "watermark_from",
    "fieldtype": "Datetime",
-   "label": "Up to",
+   "label": "Read changes after",
    "read_only": 1
   },
   {
    "fieldname": "rows_section",
    "fieldtype": "Section Break",
-   "label": "Rows",
-   "description": "Source records read, table rows written, and rows removed because their source was deleted."
+   "label": "Rows"
   },
   {
    "fieldname": "rows_changed",
@@ -158,7 +155,7 @@
  "index_web_pages_for_search": 0,
  "is_submittable": 0,
  "links": [],
- "modified": "2026-11-06 22:00:00.000000",
+ "modified": "2026-12-29 01:20:00.000000",
  "modified_by": "Administrator",
  "module": "Tatva Analytics",
  "name": "Tatva Analytics Run Log",

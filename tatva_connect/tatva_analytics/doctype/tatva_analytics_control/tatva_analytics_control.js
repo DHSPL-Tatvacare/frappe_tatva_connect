@@ -2,10 +2,6 @@
 const ANALYTICS_STATUS = { Running: 'blue', Success: 'green', Failed: 'red' };
 
 frappe.ui.form.on('Tatva Analytics Control', {
-  setup(frm) {
-    // Every time here is the system's own; the zone line under each date would misalign the rows.
-    frm.fields.forEach((field) => { if (field.df.fieldtype === 'Datetime') field.df.hide_timezone = 1; });
-  },
   refresh(frm) {
     if (frm.doc.last_status) frm.page.set_indicator(__(frm.doc.last_status), ANALYTICS_STATUS[frm.doc.last_status]);
     if (frm.is_new() || !frm.doc.enabled) return;

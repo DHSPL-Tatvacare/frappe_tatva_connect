@@ -8,42 +8,32 @@
  "editable_grid": 0,
  "engine": "InnoDB",
  "field_order": [
-  "job_section",
+  "enabled_section",
   "job",
-  "target",
-  "job_column",
-  "watermark",
-  "job_column_2",
   "enabled",
-  "window_section",
-  "window_days",
+  "job_section",
+  "target",
+  "frequency",
+  "after_job",
+  "cron_format",
   "window_column",
   "window_default",
-  "window_column_2",
   "window_limit",
-  "schedule_section",
-  "frequency",
-  "schedule_column",
-  "cron_format",
-  "schedule_column_2",
-  "after_job",
+  "window_days",
   "state_section",
   "last_status",
-  "state_column",
   "last_run_at",
-  "state_column_2",
-  "last_rows",
-  "state_column_3",
   "last_secs",
+  "state_column",
+  "last_rows",
+  "watermark",
   "error_section",
   "last_error"
  ],
  "fields": [
   {
-   "fieldname": "job_section",
-   "fieldtype": "Section Break",
-   "label": "Job",
-   "description": "Set in code, except Enabled. The next run reads what changed after the time in Reads changes after; Rebuild clears it."
+   "fieldname": "enabled_section",
+   "fieldtype": "Section Break"
   },
   {
    "fieldname": "job",
@@ -55,6 +45,17 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "job_section",
+   "fieldtype": "Section Break",
+   "label": "Job"
+  },
+  {
    "fieldname": "target",
    "fieldtype": "Link",
    "label": "Writes to",
@@ -63,77 +64,18 @@
    "in_list_view": 1
   },
   {
-   "fieldname": "job_column",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "watermark",
-   "fieldtype": "Datetime",
-   "label": "Reads changes after",
-   "read_only": 1
-  },
-  {
-   "fieldname": "job_column_2",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "enabled",
-   "fieldtype": "Check",
-   "label": "Enabled",
-   "in_list_view": 1
-  },
-  {
-   "fieldname": "window_section",
-   "fieldtype": "Section Break",
-   "label": "Window",
-   "description": "A first load or Rebuild reads back the window; later runs read only what changed. Call Summary scores agents over it."
-  },
-  {
-   "fieldname": "window_days",
-   "fieldtype": "Int",
-   "label": "Window (days)",
-   "description": "0 means the job's default."
-  },
-  {
-   "fieldname": "window_column",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "window_default",
-   "fieldtype": "Int",
-   "label": "Default window (days)",
-   "read_only": 1,
-   "description": "Set in code."
-  },
-  {
-   "fieldname": "window_column_2",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "window_limit",
-   "fieldtype": "Int",
-   "label": "Window limit (days)",
-   "read_only": 1,
-   "description": "Set in code; at most 30."
-  },
-  {
-   "fieldname": "schedule_section",
-   "fieldtype": "Section Break",
-   "label": "Schedule",
-   "description": "A frequency or After job, not both. The pipeline switch must be on for any job to run."
-  },
-  {
    "fieldname": "frequency",
    "fieldtype": "Select",
    "label": "Frequency",
    "options": "\nHourly\nEvery 3 hours\nEvery 6 hours\nEvery 12 hours\nDaily\nCron",
-   "in_list_view": 1,
-   "description": "Blank when After job is set.",
-   "read_only_depends_on": "eval:doc.after_job"
+   "in_list_view": 1
   },
   {
-   "fieldname": "schedule_column",
-   "fieldtype": "Column Break"
+   "fieldname": "after_job",
+   "fieldtype": "Link",
+   "label": "After job",
+   "options": "Tatva Analytics Control",
+   "description": "Runs when that job succeeds, instead of on a frequency."
   },
   {
    "fieldname": "cron_format",
@@ -144,22 +86,32 @@
    "depends_on": "eval:doc.frequency=='Cron'"
   },
   {
-   "fieldname": "schedule_column_2",
+   "fieldname": "window_column",
    "fieldtype": "Column Break"
   },
   {
-   "fieldname": "after_job",
-   "fieldtype": "Link",
-   "label": "After job",
-   "options": "Tatva Analytics Control",
-   "description": "Runs when that job succeeds.",
-   "read_only_depends_on": "eval:doc.frequency"
+   "fieldname": "window_default",
+   "fieldtype": "Int",
+   "label": "Default window (days)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "window_limit",
+   "fieldtype": "Int",
+   "label": "Window limit (days)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "window_days",
+   "fieldtype": "Int",
+   "label": "Window (days)",
+   "description": "How far back a first load or Rebuild reads. 0 means the default."
   },
   {
    "fieldname": "state_section",
    "fieldtype": "Section Break",
    "label": "Last run",
-   "description": "Set by each run; every run is also in the Run Log."
+   "depends_on": "eval:doc.last_run_at"
   },
   {
    "fieldname": "last_status",
@@ -170,17 +122,19 @@
    "in_list_view": 1
   },
   {
-   "fieldname": "state_column",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "last_run_at",
    "fieldtype": "Datetime",
    "label": "Last run at",
    "read_only": 1
   },
   {
-   "fieldname": "state_column_2",
+   "fieldname": "last_secs",
+   "fieldtype": "Float",
+   "label": "Seconds",
+   "read_only": 1
+  },
+  {
+   "fieldname": "state_column",
    "fieldtype": "Column Break"
   },
   {
@@ -190,13 +144,9 @@
    "read_only": 1
   },
   {
-   "fieldname": "state_column_3",
-   "fieldtype": "Column Break"
-  },
-  {
-   "fieldname": "last_secs",
-   "fieldtype": "Float",
-   "label": "Seconds",
+   "fieldname": "watermark",
+   "fieldtype": "Datetime",
+   "label": "Reads changes after",
    "read_only": 1
   },
   {
@@ -221,7 +171,7 @@
    "group": "Runs"
   }
  ],
- "modified": "2026-11-08 12:00:00.000000",
+ "modified": "2026-12-29 01:10:00.000000",
  "modified_by": "Administrator",
  "module": "Tatva Analytics",
  "name": "Tatva Analytics Control",
