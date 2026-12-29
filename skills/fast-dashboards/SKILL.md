@@ -46,6 +46,7 @@ An Insights Admin can also read `Insights Query Execution Log` for a query (`que
 
 ## Changing an existing workbook
 
+- If a workbook is open on screen (read_screen), work on that one.
 - An edit is live for everyone who can see it. Before changing, find what else reads the query and tell the person.
 - Change only what was asked. Keep layout, filters and sharing.
 - Asked to improve a workbook, build a copy unless the person says to change the original.
@@ -54,7 +55,7 @@ An Insights Admin can also read `Insights Query Execution Log` for a query (`que
 
 ## Data
 
-Never read rows of a person, lead, call or ticket, not even as a sample. Look at columns, counts and grouped results. Never write a script query.
+Never read rows of a person, lead, call or ticket, not even as a sample. Look at columns, counts and grouped results. Never write a script query. Never read or grep the app's source code: describe and the tables above are the contract.
 
 ## Links
 

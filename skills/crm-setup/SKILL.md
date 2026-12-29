@@ -46,7 +46,9 @@ A task form has its own builder APIs. Call them with call_api:
 | Columns a section may write to | `…crm_task_type.list_target_columns` | `section` |
 | Save and validate a Draft | `…crm_task_type.save_draft` | `doc`: the whole record from `builder_doc`, changed |
 
-Create a new form with create (`type_name` and the grain), then build it with `save_draft`. `save_draft` answers `saved` and `problems`: fix every `blocks` and save again until `saved` is true. A person publishes and activates it.
+If a task form is open on screen (read_screen), work on that one. Otherwise create a new form with create (`type_name` and the grain), then build it with `save_draft`.
+
+A form's questions are the rows of `schema`, in order. Each row has `fieldname` (required), `label`, `fieldtype` (required), `options` (one choice per line for a Select), `reqd`, `read_only`, `depends_on` and `source`. `source` is Activity (the rep answers) or Lead (read from the lead, from `list_lead_fields`). A `Tab Break`, `Section Break` or `Column Break` row lays the form out. To keep an answer in a lead section, set `section` and pick `target` from `list_target_columns`. `rules` rows show, hide, require or set fields: `action`, `targets`, and a condition in `condition_field`, `operator`, `condition_value`. `save_draft` answers `saved` and `problems`: fix every `blocks` and save again until `saved` is true. A person publishes and activates it.
 
 ## Pools and people
 
@@ -75,6 +77,7 @@ Create a new form with create (`type_name` and the grain), then build it with `s
 
 ## Never
 
+- Read or grep the app's source code. This skill, describe and the APIs above are the whole contract. If they do not answer, ask the person.
 - Write a lead, deal, task, ticket, contact, user or role.
 - Delete a setup record. Tell the person which one and why.
 - Publish or activate a task form or workflow.

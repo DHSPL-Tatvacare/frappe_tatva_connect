@@ -7,7 +7,7 @@ description: "Moves setup between sites or grains with Smart Setup (export, impo
 
 Two tools, never mixed. **Smart Setup** (`Tatva Smart Setup`) moves setup records. **CRM Lead Import** loads leads. Frappe's own Data Import is blocked for leads, deals, tasks, call logs and notes; never use it for them.
 
-Call the APIs below with call_api. Read a record's `status` with read_records until it stops changing.
+Call the APIs below with call_api. A stage runs in the background: read its `status` once with read_records. If it is still running, give the person the record's link and stop; they tell you when it is done. Never read it in a loop.
 
 ## Smart Setup
 
@@ -78,6 +78,7 @@ All lead import APIs are in `tatva_connect.lead_import.api`.
 
 ## Never
 
+- Read or grep the app's source code. This skill and the APIs above are the whole contract. If they do not answer, ask the person.
 - Apply a setup or start an import yourself.
 - Use Frappe's Data Import for leads.
 - Read or show the rows of a person, beyond the counts and reasons above.

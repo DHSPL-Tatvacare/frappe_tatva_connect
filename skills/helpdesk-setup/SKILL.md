@@ -71,6 +71,7 @@ Statuses, priorities, SLAs, sources, internal teams, saved replies and feedback 
 
 ## Never
 
+- Read or grep the app's source code. This skill and describe are the whole contract. If they do not answer, ask the person.
 - Write a ticket, contact or customer record as setup.
 - Delete a setup record, or change `HD Form Script`.
 - Ask for or show an email password; the person types it on the form.
