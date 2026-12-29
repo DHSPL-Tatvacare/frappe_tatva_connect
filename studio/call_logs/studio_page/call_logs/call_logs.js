@@ -4,6 +4,7 @@ import { call, toast } from "frappe-ui"
 const PAGE_SIZE = 200
 const PERSON_PAGE = 50
 const NUMBER_DAYS = 7
+const SCORED_CAP = 5000 // scored calls one period can hold: two run at a time, so a day scores a few hundred
 const FIELDS = ["name", "type", "status", "duration", "start_time", "end_time", "creation", "from", "to", "caller", "receiver",
 	"reference_doctype", "reference_docname", "telephony_medium", "custom_disposition", "custom_hangup_reason"]
 const PERIODS = [
@@ -13,6 +14,11 @@ const PERIODS = [
 	{ label: "Last 30 days", value: "30" },
 	{ label: "Last 90 days", value: "90" },
 ]
+const EVALUATED = [
+	{ label: "All evaluations", value: "" },
+	{ label: "Evaluated", value: "yes" },
+	{ label: "Not evaluated", value: "no" },
+]
 const DIRECTIONS = [
 	{ label: "All directions", value: "" },
 	{ label: "Outgoing", value: "Outgoing" },
@@ -21,12 +27,13 @@ const DIRECTIONS = [
 const STATUSES = [{ label: "All statuses", value: "" }, ...["Completed", "Initiated", "Busy", "Failed", "Queued", "Canceled", "Ringing", "No Answer", "In Progress"]
 	.map((status) => ({ label: status, value: status }))]
 
-export default function setup() {
+export default function setup({ socket }) {
 	const search = ref("")
 	const agent = ref("")
 	const direction = ref("")
 	const status = ref("")
 	const period = ref("0")
+	const evaluated = ref("")
 	const loadingMore = ref(false)
 	let pager = null
 	let contacts = {}
@@ -118,7 +125,7 @@ export default function setup() {
 		clearTimeout(timer)
 		timer = setTimeout(reload, 300)
 	})
-	watch([agent, direction, status, period], reload)
+	watch([agent, direction, status, period, evaluated], reload)
 
 	function reload() {
 		load()
@@ -136,6 +143,7 @@ export default function setup() {
 				const filters = { creation: ["between", range(days)] }
 				if (direction.value) filters.type = direction.value
 				if (status.value) filters.status = status.value
+				if (evaluated.value) filters.name = [evaluated.value === "yes" ? "in" : "not in", await scoredSince(filters.creation[1][0])]
 				const or = agent.value ? [["caller", "=", agent.value], ["receiver", "=", agent.value]] : undefined
 				pager = mergedPager(number ? ["from", "to"].map((field) => pageOf({ ...filters, [field]: ["like", `%${number}%`] }, or)) : [pageOf(filters, or)], PAGE_SIZE)
 				contacts = {}
@@ -158,6 +166,14 @@ export default function setup() {
 			loading.value = false
 			loadingMore.value = false
 		}
+	}
+
+	// Calls scored since `since`, read only when the filter asks: an index seek on the state, bounded by the period (a call's media row is born after it).
+	async function scoredSince(since) {
+		const rows = await call("frappe.client.get_list", {
+			doctype: "CRM Call Media", filters: { evaluation_state: "Done", creation: [">=", since] }, fields: ["name"], limit_page_length: SCORED_CAP,
+		})
+		return rows.length ? rows.map((row) => row.name) : [""]
 	}
 
 	// One page of calls, newest first, read with limit_start so a page never re-reads the rows before it.
@@ -200,6 +216,7 @@ export default function setup() {
 	async function open(row) {
 		selected.value = row
 		detail.value = null
+		detailEvaluation.value = null
 		try {
 			const [log, media] = await Promise.all([
 				call("crm.fcrm.doctype.crm_call_log.crm_call_log.get_call_log", { name: row.name }),
@@ -219,6 +236,7 @@ export default function setup() {
 				transcript: Boolean(transcript.segments?.length || transcript.text),
 				note: log.note?.content || "",
 			}
+			detailEvaluation.value = media.evaluation
 			segments = transcript.segments || []
 			active = -1
 			find.value = ""
@@ -271,6 +289,7 @@ export default function setup() {
 		agent.value = ""
 		direction.value = ""
 		status.value = ""
+		evaluated.value = ""
 	}
 
 	function formatDate(value) {
@@ -286,17 +305,159 @@ export default function setup() {
 		return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`
 	}
 
+	// The open call's facts as tiles; a fact with no value stays out. Icons are named in the page JSON, where Studio bundles them.
+	const callFacts = computed(() => {
+		const row = selected.value
+		if (!row) return []
+		return [
+			{ key: "agent", label: "Agent", value: row.agent },
+			{ key: "direction", label: "Direction", value: row.type },
+			{ key: "status", label: "Status", value: row.status, tone: statusTheme(row.status) },
+			{ key: "duration", label: "Duration", value: formatDuration(row.duration) },
+			{ key: "source", label: "Source", value: row.telephony_medium || "Not recorded" },
+			{ key: "disposition", label: "Disposition", value: row.custom_disposition },
+			{ key: "hangup", label: "Hang-up", value: row.custom_hangup_reason },
+		].filter((fact) => fact.value)
+	})
+
+	// Evaluation: storage.call_ai queues and scores; each call's progress arrives on frappe's realtime `bulk_job_progress`.
+	const rubric = ref("")
+	const rubrics = ref([])
+	const evaluations = ref({})
+	const detailEvaluation = ref(null)
+	const picking = ref(false)
+	const chosen = ref([])
+	const evaluation = computed(() => {
+		if (!selected.value) return null
+		const chip = evaluations.value[selected.value.name]
+		const full = detailEvaluation.value
+		if (!chip && !full) return null
+		return { ...(full || {}), ...(chip ? { state: chip.state } : {}) }
+	})
+	const evaluationBusy = computed(() => BUSY.includes(evaluation.value?.state))
+	const evaluationResult = computed(() => (evaluationBusy.value ? null : resultView(evaluation.value)))
+	const evaluationStep = computed(() => STEPS[evaluation.value?.state] || "")
+	const evaluationMeta = computed(() => {
+		const item = rubrics.value.find((option) => option.value === evaluation.value?.rubric)
+		return item ? item.label : evaluation.value?.rubric || ""
+	})
+	const paneTab = ref("transcript")
+	const paneTabs = computed(() => [
+		{ label: "Transcript", value: "transcript", count: null },
+		{ label: "Evaluation", value: "evaluation", count: selected.value ? evaluationChip(selected.value)?.label ?? null : null },
+	])
+	const allChosen = computed(() => personCalls.value.length > 0 && chosen.value.length === personCalls.value.length)
+
+	function pick(row) {
+		if (!picking.value) return open(row)
+		chosen.value = chosen.value.includes(row.name) ? chosen.value.filter((name) => name !== row.name) : [...chosen.value, row.name]
+	}
+	function toggleAll() {
+		chosen.value = allChosen.value ? [] : personCalls.value.map((row) => row.name)
+	}
+	// Page events call these by name: a Studio script sees each ref itself, not its value.
+	const startPicking = () => { picking.value = true; loadRubrics() }
+	const showPane = (value) => { paneTab.value = value; if (value === "evaluation") loadRubrics() }
+	const evaluateSelected = () => evaluate([selected.value.name])
+	const evaluateChosen = () => evaluate(chosen.value)
+	const openLeadInCrm = () => window.open(`/crm/leads/${person.value.lead}`, "_blank")
+	const download = () => window.open(detail.value.download, "_blank")
+
+	function stopPicking() {
+		picking.value = false
+		chosen.value = []
+	}
+	function evaluationChip(row) {
+		const item = evaluations.value[row.name]
+		if (!item) return null
+		if (item.state === "Done" && item.max) return { label: String(item.score), theme: scoreTheme(item.score / item.max) }
+		return { label: item.state, theme: item.state === "Failed" ? "red" : "gray" }
+	}
+
+	// Rubrics load once, when someone first reaches for one.
+	let rubricsAsked = false
+	async function loadRubrics() {
+		if (rubricsAsked) return
+		rubricsAsked = true
+		try {
+			const list = await call("tatva_connect.storage.call_ai.rubrics")
+			rubrics.value = list.map((item) => ({ label: item.title || item.name, value: item.name }))
+			rubric.value ||= rubrics.value[0]?.value || ""
+		} catch (error) {
+			rubricsAsked = false
+			toast.error(error.messages?.[0] || error.message || "Could not load rubrics")
+		}
+	}
+
+	// Chips for the calls on screen: one request for the calls not asked about yet.
+	async function loadChips(names) {
+		const fresh = names.filter((name) => !(name in evaluations.value))
+		if (!fresh.length) return
+		try {
+			const found = await call("tatva_connect.storage.call_ai.evaluations_for", { calls: fresh })
+			evaluations.value = { ...evaluations.value, ...Object.fromEntries(fresh.map((name) => [name, found[name] || null])) }
+		} catch (error) {
+			toast.error(error.messages?.[0] || error.message || "Could not load evaluations")
+		}
+	}
+	watch(personCalls, (list) => loadChips(list.map((row) => row.name)))
+
+	async function evaluate(names) {
+		if (!rubric.value) return toast.error("No rubric yet: ask an admin to add one as a Flow Skill.")
+		try {
+			const reply = await call("tatva_connect.storage.call_ai.request", { calls: names, rubric: rubric.value })
+			for (const name of reply.queued) evaluations.value[name] = { state: "Queued" }
+			if (selected.value && reply.queued.includes(selected.value.name)) detailEvaluation.value = { rubric: rubric.value, state: "Queued" }
+			stopPicking()
+			const skipped = reply.skipped ? ` · ${reply.skipped} without audio skipped` : ""
+			toast.success((reply.queued.length === 1 ? "Call queued for evaluation" : `${reply.queued.length} calls queued for evaluation`) + skipped)
+		} catch (error) {
+			toast.error(error.messages?.[0] || error.message || "Could not queue the evaluation")
+		}
+	}
+
+	// A settled call fetches its score once; the open call refetches its full result.
+	async function onProgress(data) {
+		if (!data.call || !(data.call in evaluations.value)) return
+		evaluations.value[data.call] = { ...(evaluations.value[data.call] || {}), state: data.state }
+		if (!["Done", "Failed"].includes(data.state)) return
+		try {
+			const [found, media] = await Promise.all([
+				call("tatva_connect.storage.call_ai.evaluations_for", { calls: [data.call] }),
+				selected.value?.name === data.call ? call("tatva_connect.storage.call_media.media_for", { call: data.call }) : null,
+			])
+			evaluations.value[data.call] = found[data.call] || evaluations.value[data.call]
+			if (media && selected.value?.name === data.call) {
+				detailEvaluation.value = media.evaluation
+				if (media.transcript && !fullText.value) {
+					fullText.value = media.transcript.text || ""
+					segments = media.transcript.segments || []
+					loaded.value = segments
+				}
+			}
+		} catch (error) {
+			toast.error(error.messages?.[0] || error.message || "Could not load the evaluation")
+		}
+	}
+	if (socket) {
+		socket.on(PROGRESS_EVENT, onProgress)
+		onUnmounted(() => socket.off(PROGRESS_EVENT, onProgress))
+	}
+
 	load()
 
 	const { theme, toggleTheme } = useTheme()
 	const { apps: appMenu, open: appMenuOpen, openApp } = useAppMenu()
 
 	return {
-		theme, toggleTheme, appMenu, appMenuOpen, openApp, search, agent, direction, status, period, rows, shown, hasMore, loading, selected, detail,
+		theme, toggleTheme, appMenu, appMenuOpen, openApp, search, agent, direction, status, period, evaluated, evaluatedOptions: EVALUATED, rows, shown, hasMore, loading, selected, detail,
 		numberCapped: computed(() => Boolean(digitsOf(search.value)) && Number(period.value) > NUMBER_DAYS), people, person, personCalls, personLoading, personHasMore, pane, pickPerson, morePersonCalls,
 		find, matches, transcriptView, agentOptions, periods: PERIODS, directions: DIRECTIONS, statuses: STATUSES,
 		loadingMore, load, loadMore: () => load(true), open, seek, clearFilters,
 		formatDate, formatDuration, statusTheme,
+		callFacts, rubric, rubrics, evaluation, evaluationBusy, evaluationResult, evaluationStep, evaluationMeta, evaluationChip, evaluate,
+		picking, chosen, allChosen, pick, toggleAll, stopPicking, paneTab, paneTabs, crmGlyph: CRM_GLYPH,
+		startPicking, showPane, evaluateSelected, evaluateChosen, openLeadInCrm, download,
 	}
 }
 
@@ -393,7 +554,7 @@ const THEME_KEY = "theme" // the key CRM and Helpdesk keep the theme under, so o
 // Apps outside Studio that the switcher offers; every app shows as a gray glyph, the CRM side-panel button look.
 const OTHER_APPS = [
 	{ name: "desk", title: "Desk", url: "/desk", icon: "lucide-house" },
-	{ name: "crm", title: "CRM", url: "/crm", icon: "lucide-funnel" },
+	{ name: "crm", title: "CRM", url: "/crm", glyph: CRM_GLYPH },
 	{ name: "helpdesk", title: "Helpdesk", url: "/helpdesk", icon: "lucide-ticket" },
 ]
 // The Studio apps this repo ships; listed here because a CRM user has no read on Studio App.
@@ -420,6 +581,42 @@ const STATUS_THEME = {
 	Open: "blue", Todo: "blue", New: "blue", "In Progress": "blue", Pending: "orange", Paused: "orange",
 	"No Answer": "red", Busy: "orange", Backlog: "gray", Canceled: "gray", Initiated: "gray", Queued: "gray", Ringing: "gray",
 	Failed: "red", Rejected: "red", High: "red", Urgent: "red", Medium: "gray", Low: "gray",
+}
+
+const CRM_GLYPH = `<svg width="16" height="16" viewBox="60 70 180 180" fill="currentColor" aria-hidden="true"><path d="M64.2141 90.301V111.862H214.339V140.214L160.187 193.146V208.993L139.705 208.885V193.146L85.6605 140.214H64.2141V149.269L118.259 202.202V230.23L181.634 230.769V202.202L235.786 149.269V90.301H64.2141Z"/></svg>` // CRM's own glyph, from crm/public/images/logo.svg
+
+const BUSY = ["Queued", "Transcribing", "Evaluating"]
+const STEPS = { Queued: "Queued · waiting for its turn", Transcribing: "Transcribing the recording…", Evaluating: "Scoring against the rubric…" }
+const PROGRESS_EVENT = "bulk_job_progress" // the realtime event every bulk job sends
+
+// The evals platform's bands: 80+ strong, 65+ good, 50+ needs work, below that poor.
+function band(score) {
+	return score >= 80 ? ["Strong", "green"] : score >= 65 ? ["Good", "blue"] : score >= 50 ? ["Needs work", "orange"] : ["Poor", "red"]
+}
+
+function scoreTheme(share) {
+	return band(share * 100)[1]
+}
+
+const BAR = { green: "var(--ink-green-3)", blue: "var(--ink-blue-3)", orange: "var(--ink-amber-3)", red: "var(--ink-red-4)" }
+
+// The open call's result as plain rows for the page's Badge and Repeater blocks; failed gates first.
+function resultView(item) {
+	if (!item || !["Done", "Failed"].includes(item.state)) return null
+	if (item.state === "Failed") return { failed: true, error: item.error || "The evaluation failed." }
+	const result = item.result
+	if (!result) return null
+	const [word, tone] = band(result.score)
+	return {
+		failed: false, score: result.score, word, tone, summary: result.summary || "",
+		gates: [...(result.gates || [])].sort((a, b) => Number(a.passed) - Number(b.passed))
+			.map((gate, index) => ({ key: index, label: `${gate.passed ? "✓" : "✕"} ${gate.name}`, theme: gate.passed ? "gray" : "red" })),
+		dimensions: (result.dimensions || []).map((row, index) => {
+			const share = row.max ? Math.min(1, row.score / row.max) : 0
+			return { key: index, name: row.name, points: `${row.score} / ${row.max}`, evidence: row.evidence || "",
+				width: `${Math.round(share * 100)}%`, color: BAR[scoreTheme(share)] }
+		}),
+	}
 }
 
 function statusTheme(value) {

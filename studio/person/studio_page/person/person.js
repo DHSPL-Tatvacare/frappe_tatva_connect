@@ -34,7 +34,6 @@ export default function setup() {
 	const searching = ref(false)
 	const searchHint = ref("")
 	const person = ref(null)
-	const counts = ref({})
 	const stats = ref(null)
 	const tab = ref("timeline")
 	const lists = ref({})
@@ -49,9 +48,11 @@ export default function setup() {
 	const detailFooter = ref("")
 	let names = {}
 
+	const denied = ref({}) // sources a read was refused on: found when first read, never asked up front
 	const tabs = computed(() => [{ label: "Timeline", value: "timeline", count: null }, { label: "Details", value: "details", count: null },
-		...Object.entries(SOURCES).filter(([key]) => counts.value[key] != null)
-			.map(([key, source]) => ({ label: source.label, value: key, count: counts.value[key] }))])
+		...Object.entries(SOURCES).filter(([key]) => !denied.value[key]).map(([key, source]) => ({ label: source.label, value: key, count: badge(key) }))])
+	// A tab counts what it has loaded, once it is opened: "50+" while older rows remain; nothing is counted up front.
+	const badge = (key) => (lists.value[key] ? `${lists.value[key].length}${more.value[key] ? "+" : ""}` : null)
 	const rows = computed(() => lists.value[tab.value] || [])
 
 	let timer
@@ -100,7 +101,8 @@ export default function setup() {
 		results.value = []
 		lists.value = {}
 		more.value = {}
-		counts.value = {}
+		denied.value = {}
+		ticketIds = null
 		stats.value = null
 		selectedCall.value = null
 		try {
@@ -112,46 +114,34 @@ export default function setup() {
 			await loadUsers()
 			person.value = { ...lead, owner_name: names[lead.lead_owner] || lead.lead_owner, custom_stage: taskKind(lead.custom_stage) }
 			history.replaceState(null, "", `?lead=${encodeURIComponent(name)}`)
-			await loadCounts(name)
 			tab.value === "timeline" ? loadTab("timeline") : (tab.value = "timeline")
 		} catch (error) {
 			toast.error(error.messages?.[0] || error.message || "This person could not be opened")
 		}
 	}
 
-	async function loadCounts(lead) {
-		const entries = await Promise.all(Object.entries(SOURCES).map(async ([key, source]) => {
-			try {
-				return [key, await call("frappe.client.get_count", { doctype: source.doctype, filters: source.link(lead) })]
-			} catch (error) {
-				return [key, null] // no read permission on this source: its tab stays hidden
-			}
-		}))
-		const found = Object.fromEntries(entries)
-		ticketIds = found.tickets ? (await getList("tickets", lead, ["name"], 500)).map((row) => row.name) : []
-		const hd = ticketIds.length ? await count(HD_TASK.doctype, { ticket: ["in", ticketIds] }).catch(() => null) : 0
-		found.activities = found.activities == null && hd == null ? null : (found.activities || 0) + (hd || 0)
-		crmTasksReadable = entries.find(([key]) => key === "activities")[1] != null
-		counts.value = found
+	// The lead's ticket ids, read once and only when Helpdesk tasks are asked for; no read on tickets means none.
+	async function ticketsOf(lead) {
+		ticketIds ??= readable(getList("tickets", lead, ["name"], 500), [], () => deny("tickets")).then((rows) => rows.map((row) => row.name))
+		return ticketIds
 	}
 
-	let crmTasksReadable = false
 	const owner = (user) => names[user] || user || "Unassigned"
 	// Each fetcher reads one page of one source, newest first, shaped for its tab; `when` is the order both use.
 	const fetchers = {
-		crmTasks: (start, limit) => (crmTasksReadable ? getList("activities", person.value.name, SOURCES.activities.fields, limit, start) : Promise.resolve([]))
+		crmTasks: (start, limit) => readable(getList("activities", person.value.name, SOURCES.activities.fields, limit, start), [], () => deny("activities"))
 			.then((rows) => rows.map((row) => ({ ...row, name: `crm:${row.name}`, where: "CRM", kind: taskKind(row.custom_task_type) || "Task",
 				title: row.title || taskKind(row.custom_task_type) || "Task", owner_name: owner(row.assigned_to), when: row.creation }))),
-		hdTasks: (start, limit) => (ticketIds?.length
-			? call("frappe.client.get_list", { doctype: HD_TASK.doctype, filters: { ticket: ["in", ticketIds] }, fields: HD_TASK.fields,
-				order_by: "creation desc", limit_start: start, limit_page_length: limit }).catch(() => []) // no read on Helpdesk tasks: the CRM ones still show
-			: Promise.resolve([]))
+		hdTasks: (start, limit) => ticketsOf(person.value.name).then((tickets) => (tickets.length
+			? readable(call("frappe.client.get_list", { doctype: HD_TASK.doctype, filters: { ticket: ["in", tickets] }, fields: HD_TASK.fields,
+				order_by: "creation desc", limit_start: start, limit_page_length: limit }))
+			: []))
 			.then((rows) => rows.map((row) => ({ ...row, name: `hd:${row.name}`, where: "Helpdesk", kind: taskKind(row.task_type) || "Task",
 				title: plain(row.notes) || taskKind(row.task_type) || "Task", owner_name: owner(row.assigned_to), when: row.creation,
 				custom_outcome: `Ticket #${row.ticket}` }))),
 	}
 	for (const key of Object.keys(SOURCES).filter((key) => key !== "activities")) {
-		fetchers[key] = (start, limit) => getList(key, person.value.name, SOURCES[key].fields, limit, start)
+		fetchers[key] = (start, limit) => readable(getList(key, person.value.name, SOURCES[key].fields, limit, start), [], () => deny(key))
 			.then((rows) => rows.map((row) => ({ when: row.creation, ...shape(key, row) })))
 	}
 	// Which fetchers feed a tab: Tasks merges both apps, the timeline merges every source this person has rows in.
@@ -160,7 +150,6 @@ export default function setup() {
 		if (key === "activities") return tasks.map(([, fetch]) => fetch)
 		if (key !== "timeline") return [fetchers[key]]
 		return [...Object.keys(SOURCES).filter((source) => source !== "activities").map((source) => [source, fetchers[source]]), ...tasks]
-			.filter(([source]) => counts.value[source])
 			.map(([source, fetch]) => (start, limit) => fetch(start, limit).then((rows) => rows.map((row) => ({ ...timelineItem(source, row), when: row.when }))))
 	}
 
@@ -177,27 +166,25 @@ export default function setup() {
 
 	async function loadStats(lead) {
 		const link = SOURCES.calls.link(lead)
-		// Two one-row aggregates, never the call rows: a call over 24 hours is a recording fault, so it stays out of talk time.
-		const [[connected], [latest], openTasks, openTickets] = await Promise.all([
-			counts.value.calls ? aggregate("CRM Call Log", { ...link, status: "Completed", duration: ["between", [1, 86400]] },
-				[{ COUNT: "*", as: "n" }, { SUM: "duration", as: "talk" }]) : [{}],
-			counts.value.calls ? aggregate("CRM Call Log", link, [{ MAX: "start_time", as: "last" }]) : [{}],
-			counts.value.activities != null
-				? Promise.all([
-					crmTasksReadable ? count("CRM Task", { ...SOURCES.activities.link(lead), status: OPEN_TASK }) : 0,
-					ticketIds.length ? count(HD_TASK.doctype, { ticket: ["in", ticketIds], status: "Todo" }).catch(() => 0) : 0,
-				]).then(([crm, hd]) => crm + hd)
-				: null,
-			counts.value.tickets != null ? count("HD Ticket", { ...SOURCES.tickets.link(lead), status_category: ["!=", "Resolved"] }) : null,
+		// One-row aggregates only, never the rows: a call over 24 hours is a recording fault, so it stays out of talk time.
+		const tickets = await ticketsOf(lead)
+		const [[all], [connected], crmOpen, hdOpen, openTickets] = await Promise.all([
+			readable(aggregate("CRM Call Log", link, [{ COUNT: "*", as: "n" }, { MAX: "start_time", as: "last" }]), [{}]),
+			readable(aggregate("CRM Call Log", { ...link, status: "Completed", duration: ["between", [1, 86400]] },
+				[{ COUNT: "*", as: "n" }, { SUM: "duration", as: "talk" }]), [{}]),
+			readable(count("CRM Task", { ...SOURCES.activities.link(lead), status: OPEN_TASK }), 0),
+			tickets.length ? readable(count(HD_TASK.doctype, { ticket: ["in", tickets], status: "Todo" }), 0) : 0,
+			readable(count("HD Ticket", { ...SOURCES.tickets.link(lead), status_category: ["!=", "Resolved"] }), "–"),
 		])
 		stats.value = {
-			calls: `${connected.n || 0} / ${counts.value.calls || 0}`,
+			calls: `${connected.n || 0} / ${all.n || 0}`,
 			talk: formatDuration(connected.talk || 0),
-			openTasks: openTasks ?? "–",
-			openTickets: openTickets ?? "–",
-			lastCall: latest.last ? formatDate(latest.last, true) : "Never",
+			openTasks: crmOpen + hdOpen,
+			openTickets,
+			lastCall: all.last ? formatDate(all.last, true) : "Never",
 		}
 	}
+
 
 	async function loadTab(key) {
 		if (!person.value || lists.value[key]) return
@@ -334,16 +321,19 @@ export default function setup() {
 	const actions = computed(() => [
 		{ name: "call", title: "Call", icon: "lucide-phone", url: `/crm/leads/${person.value?.name}#calls` },
 		{ name: "whatsapp", title: "WhatsApp", icon: "lucide-message-circle", url: `/crm/leads/${person.value?.name}#whatsapp` },
-		{ name: "crm", title: "Open in CRM", icon: "lucide-funnel", url: `/crm/leads/${person.value?.name}` },
-		...(counts.value.tickets ? [{ name: "helpdesk", title: "Latest ticket in Helpdesk", icon: "lucide-ticket", ticket: true }] : []),
+		{ name: "crm", title: "Open in CRM", glyph: CRM_GLYPH, url: `/crm/leads/${person.value?.name}` },
+		...(denied.value.tickets ? [] : [{ name: "helpdesk", title: "Latest ticket in Helpdesk", icon: "lucide-ticket", ticket: true }]),
 		{ name: "stats", title: stats.value ? "Hide stats" : "Show stats", icon: "lucide-chart-column", stats: true },
 	])
+
+	const deny = (key) => { denied.value = { ...denied.value, [key]: true } }
 
 	async function runAction(action) {
 		if (action.stats) return stats.value ? (stats.value = null) : showStats()
 		if (!action.ticket) return window.open(action.url, "_blank")
-		const [latest] = await getList("tickets", person.value.name, ["name"], 1)
-		if (latest) window.open(`/helpdesk/tickets/${latest.name}`, "_blank")
+		const [latest] = await readable(getList("tickets", person.value.name, ["name"], 1), [], () => deny("tickets"))
+		if (latest) return window.open(`/helpdesk/tickets/${latest.name}`, "_blank")
+		toast.info(denied.value.tickets ? "You cannot open Helpdesk tickets" : "No tickets for this person")
 	}
 
 	function openInCrm() {
@@ -367,7 +357,7 @@ export default function setup() {
 	if (initial) openPerson(initial)
 
 	return {
-		searchHint, theme, toggleTheme, appMenu, appMenuOpen, openApp, actions, runAction, showStats, statsLoading, activeSection, detailFooter, goToSection, query, results, searching, person, counts, stats, tab, tabs, rows, tabLoading, selectedCall, callDetail,
+		searchHint, theme, toggleTheme, appMenu, appMenuOpen, openApp, actions, runAction, showStats, statsLoading, activeSection, detailFooter, goToSection, query, results, searching, person, stats, tab, tabs, rows, tabLoading, selectedCall, callDetail,
 		loadOlder, more, loadingMore, openPerson, openTimeline, openCall, openInCrm, callPerson, openRow, formatDate, formatDuration, grainOf, initials, statusTheme,
 	}
 }
@@ -381,6 +371,7 @@ const BLANK = ["", "{}", "[]", "null"]
 const IN_HEADER = ["first_name", "last_name", "lead_name", "mobile_no", "lead_owner", "custom_vertical", "custom_group",
 	"custom_current_program", "status", "name"]
 const SYSTEM = ["owner", "creation", "modified", "_assign"]
+const CRM_GLYPH = `<svg width="16" height="16" viewBox="60 70 180 180" fill="currentColor" aria-hidden="true"><path d="M64.2141 90.301V111.862H214.339V140.214L160.187 193.146V208.993L139.705 208.885V193.146L85.6605 140.214H64.2141V149.269L118.259 202.202V230.23L181.634 230.769V202.202L235.786 149.269V90.301H64.2141Z"/></svg>` // CRM's own glyph, from crm/public/images/logo.svg
 
 // The stored forms of one mobile number: E.164 (+91 and ten digits) and the bare ten digits; none until the number is whole.
 function mobileForms(text) {
@@ -442,6 +433,18 @@ function getList(key, lead, fields, limit, start = 0) {
 	const source = SOURCES[key]
 	return call("frappe.client.get_list", { doctype: source.doctype, filters: source.link(lead), fields, order_by: source.order || "creation desc",
 		limit_start: start, limit_page_length: limit })
+}
+
+// A source this user may not read lists nothing instead of failing the tab around it; other errors still surface.
+// A read this user may not make answers `empty`, and tells `onDenied`; any other failure still throws.
+function readable(request, empty = [], onDenied) {
+	return request.catch((error) => {
+		if (error.exc_type === "PermissionError" || error.status === 403) {
+			onDenied?.()
+			return empty
+		}
+		throw error
+	})
 }
 
 function aggregate(doctype, filters, fields) {
@@ -550,7 +553,7 @@ const THEME_KEY = "theme" // the key CRM and Helpdesk keep the theme under, so o
 // Apps outside Studio that the switcher offers; every app shows as a gray glyph, the CRM side-panel button look.
 const OTHER_APPS = [
 	{ name: "desk", title: "Desk", url: "/desk", icon: "lucide-house" },
-	{ name: "crm", title: "CRM", url: "/crm", icon: "lucide-funnel" },
+	{ name: "crm", title: "CRM", url: "/crm", glyph: CRM_GLYPH },
 	{ name: "helpdesk", title: "Helpdesk", url: "/helpdesk", icon: "lucide-ticket" },
 ]
 // The Studio apps this repo ships; listed here because a CRM user has no read on Studio App.

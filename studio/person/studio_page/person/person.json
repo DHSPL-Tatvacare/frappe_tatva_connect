@@ -387,7 +387,20 @@
                    "componentName": "Icon",
                    "componentProps": {
                     "icon": "{{ dataItem.icon }}"
-                   }
+                   },
+                   "visibilityCondition": "!dataItem.glyph"
+                  },
+                  {
+                   "baseStyles": {
+                    "color": "var(--ink-gray-7)",
+                    "display": "flex"
+                   },
+                   "componentId": "Icon-0157-glyph",
+                   "componentName": "HTML",
+                   "componentProps": {
+                    "html": "{{ dataItem.glyph }}"
+                   },
+                   "visibilityCondition": "dataItem.glyph"
                   }
                  ],
                  "componentId": "div-0158",
@@ -1069,7 +1082,38 @@
              "componentProps": {
               "icon": "{{ dataItem.icon }}",
               "tooltip": "{{ dataItem.title }}"
-             }
+             },
+             "visibilityCondition": "!dataItem.glyph"
+            },
+            {
+             "baseStyles": {
+              "flexShrink": 0
+             },
+             "children": [
+              {
+               "baseStyles": {
+                "display": "flex"
+               },
+               "componentId": "action-glyph-svg",
+               "componentName": "HTML",
+               "componentProps": {
+                "html": "{{ dataItem.glyph }}"
+               }
+              }
+             ],
+             "componentEvents": {
+              "click": {
+               "action": "Run Script",
+               "event": "click",
+               "script": "runAction(dataItem)"
+              }
+             },
+             "componentId": "action-glyph",
+             "componentName": "Button",
+             "componentProps": {
+              "tooltip": "{{ dataItem.title }}"
+             },
+             "visibilityCondition": "dataItem.glyph"
             }
            ],
            "componentId": "Repeater-0209",
@@ -4066,7 +4110,20 @@
                    "componentName": "Icon",
                    "componentProps": {
                     "icon": "{{ dataItem.icon }}"
-                   }
+                   },
+                   "visibilityCondition": "!dataItem.glyph"
+                  },
+                  {
+                   "baseStyles": {
+                    "color": "var(--ink-gray-7)",
+                    "display": "flex"
+                   },
+                   "componentId": "Icon-0157-glyph",
+                   "componentName": "HTML",
+                   "componentProps": {
+                    "html": "{{ dataItem.glyph }}"
+                   },
+                   "visibilityCondition": "dataItem.glyph"
                   }
                  ],
                  "componentId": "div-0158",
@@ -4748,7 +4805,38 @@
              "componentProps": {
               "icon": "{{ dataItem.icon }}",
               "tooltip": "{{ dataItem.title }}"
-             }
+             },
+             "visibilityCondition": "!dataItem.glyph"
+            },
+            {
+             "baseStyles": {
+              "flexShrink": 0
+             },
+             "children": [
+              {
+               "baseStyles": {
+                "display": "flex"
+               },
+               "componentId": "action-glyph-svg",
+               "componentName": "HTML",
+               "componentProps": {
+                "html": "{{ dataItem.glyph }}"
+               }
+              }
+             ],
+             "componentEvents": {
+              "click": {
+               "action": "Run Script",
+               "event": "click",
+               "script": "runAction(dataItem)"
+              }
+             },
+             "componentId": "action-glyph",
+             "componentName": "Button",
+             "componentProps": {
+              "tooltip": "{{ dataItem.title }}"
+             },
+             "visibilityCondition": "dataItem.glyph"
             }
            ],
            "componentId": "Repeater-0209",
@@ -7358,7 +7446,7 @@
  "frappe_app": "tatva_connect",
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-30 00:25:21.637823",
+ "modified": "2026-12-30 02:16:10.167645",
  "modified_by": "Administrator",
  "name": "person",
  "owner": "Administrator",
