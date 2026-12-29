@@ -1,0 +1,18 @@
+{
+ "app_home": "page-e2ba8b81",
+ "app_name": "person",
+ "app_title": "Person",
+ "creation": "2026-12-29 23:06:19.032655",
+ "docstatus": 0,
+ "doctype": "Studio App",
+ "favicon": "/assets/tatva_connect/images/studio/person.svg",
+ "frappe_app": "tatva_connect",
+ "idx": 0,
+ "is_standard": 1,
+ "modified": "2026-12-30 00:25:21.638592",
+ "modified_by": "Administrator",
+ "name": "person",
+ "owner": "Administrator",
+ "route": "person",
+ "show_on_desktop": 1
+}

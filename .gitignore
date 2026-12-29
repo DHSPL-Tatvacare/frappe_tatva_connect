@@ -13,6 +13,9 @@ dist/
 /*.jpg
 /*.jpeg
 
+# Studio app bundles: `bench build` compiles studio/ into them (frappe after_app_build), so the image builds its own
+tatva_connect/public/app_builds/
+
 # python
 __pycache__/
 *.pyc

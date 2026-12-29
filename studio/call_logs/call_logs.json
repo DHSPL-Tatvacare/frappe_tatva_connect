@@ -1,0 +1,18 @@
+{
+ "app_home": "page-2d59580c",
+ "app_name": "call-logs",
+ "app_title": "Call Logs",
+ "creation": "2026-12-29 22:17:49.992839",
+ "docstatus": 0,
+ "doctype": "Studio App",
+ "favicon": "/assets/tatva_connect/images/studio/call-logs.svg",
+ "frappe_app": "tatva_connect",
+ "idx": 0,
+ "is_standard": 1,
+ "modified": "2026-12-30 00:25:21.346547",
+ "modified_by": "Administrator",
+ "name": "call-logs",
+ "owner": "Administrator",
+ "route": "call-logs",
+ "show_on_desktop": 1
+}
