@@ -4,6 +4,9 @@ import { call, toast } from "frappe-ui"
 const PAGE_SIZE = 200
 const PERSON_PAGE = 50
 const NUMBER_DAYS = 7
+const SEARCH = "tatva_connect.search.api.search"
+const SEARCH_LEADS = 20 // leads one search reads calls for: the closest matches, as in Person
+const SEARCH_HINT = { building: "Search is still being prepared", disabled: "Search is switched off" }
 const SCORED_CAP = 5000 // scored calls one period can hold: two run at a time, so a day scores a few hundred
 const FIELDS = ["name", "type", "status", "duration", "start_time", "end_time", "creation", "from", "to", "caller", "receiver",
 	"reference_doctype", "reference_docname", "telephony_medium", "custom_disposition", "custom_hangup_reason"]
@@ -13,6 +16,16 @@ const PERIODS = [
 	{ label: "Last 7 days", value: "7" },
 	{ label: "Last 30 days", value: "30" },
 	{ label: "Last 90 days", value: "90" },
+]
+// Length buckets in seconds, upper bound exclusive; the period's creation index bounds the scan, so duration needs none.
+const LENGTHS = [
+	{ label: "Any length", value: "" },
+	{ label: "Under 1 min", value: "0-60" },
+	{ label: "1 – 2 min", value: "60-120" },
+	{ label: "2 – 5 min", value: "120-300" },
+	{ label: "5 – 15 min", value: "300-900" },
+	{ label: "15 – 30 min", value: "900-1800" },
+	{ label: "Over 30 min", value: "1800-" },
 ]
 const EVALUATED = [
 	{ label: "All evaluations", value: "" },
@@ -34,6 +47,7 @@ export default function setup({ socket }) {
 	const status = ref("")
 	const period = ref("0")
 	const evaluated = ref("")
+	const length = ref("")
 	const loadingMore = ref(false)
 	let pager = null
 	let contacts = {}
@@ -59,15 +73,10 @@ export default function setup({ socket }) {
 
 	const agentOptions = computed(() => [{ label: "All agents", value: "" },
 		...users.value.map((user) => ({ label: user.full_name || user.name, value: user.name }))])
-	const shown = computed(() => {
-		const words = search.value.trim().toLowerCase()
-		if (!words || digitsOf(words)) return rows.value
-		return rows.value.filter((row) => row.contact.toLowerCase().includes(words) || row.agent.toLowerCase().includes(words))
-	})
 	// Left pane: the people behind the period's calls, newest first; a call with no lead groups by its number.
 	const people = computed(() => {
 		const byKey = new Map()
-		for (const row of shown.value) {
+		for (const row of rows.value) {
 			const key = row.has_lead ? row.reference_docname : `number:${row.number}`
 			if (!byKey.has(key)) byKey.set(key, { key, contact: row.has_lead ? row.contact : row.number || "Unknown number",
 				number: row.number, lead: row.has_lead ? row.reference_docname : "", count: 0, last: row.when, calls: [] })
@@ -120,38 +129,56 @@ export default function setup({ socket }) {
 	}
 
 	let timer
-	watch(search, (value, old) => {
-		if (!digitsOf(value) && !digitsOf(old)) return
+	watch(search, () => {
 		clearTimeout(timer)
 		timer = setTimeout(reload, 300)
 	})
-	watch([agent, direction, status, period, evaluated], reload)
+	watch([agent, direction, status, period, evaluated, length], reload)
 
 	function reload() {
 		load()
 	}
 
 	// A fresh load starts the pager over; "Load older" asks the same pager for the next page and appends it.
+	let loads = 0 // the latest fresh load; an older one that answers late is dropped
 	async function load(more = false) {
 		if (more ? loadingMore.value || !pager : false) return
+		const run = more ? loads : ++loads
 		more ? (loadingMore.value = true) : (loading.value = true)
 		try {
 			if (!more) {
-				const number = digitsOf(search.value)
-				// A number matches inside from/to, which no index covers, so its scan stays inside the last 7 days.
-				const days = number ? Math.min(Number(period.value), NUMBER_DAYS) : Number(period.value)
-				const filters = { creation: ["between", range(days)] }
+				const text = search.value.trim()
+				const number = digitsOf(text)
+				const found = text ? await call(SEARCH, { query: text, type: "CRM Lead", limit: SEARCH_LEADS }) : null
+				if (run !== loads) return
+				if (found && found.status === "too_short" && !number) return
+				if (found && !["ready", "too_short"].includes(found.status)) toast.info(SEARCH_HINT[found.status])
+				const leads = [...new Set((found?.results || []).map((hit) => hit.lead).filter(Boolean))]
+				const filters = { creation: ["between", range(Number(period.value))] }
 				if (direction.value) filters.type = direction.value
 				if (status.value) filters.status = status.value
+				if (length.value) {
+					const [low, high] = length.value.split("-").map((part) => (part ? Number(part) : null))
+					filters.duration = high === null ? [">=", low] : ["between", [low, high - 0.001]]
+				}
 				if (evaluated.value) filters.name = [evaluated.value === "yes" ? "in" : "not in", await scoredSince(filters.creation[1][0])]
 				const or = agent.value ? [["caller", "=", agent.value], ["receiver", "=", agent.value]] : undefined
-				pager = mergedPager(number ? ["from", "to"].map((field) => pageOf({ ...filters, [field]: ["like", `%${number}%`] }, or)) : [pageOf(filters, or)], PAGE_SIZE)
+				// A search reads the found leads' calls on the (lead, date) index; a number also scans from/to, which no index
+				// covers, for calls with no lead, so that scan stays inside the last 7 days.
+				const recent = { ...filters, creation: ["between", range(Math.min(Number(period.value), NUMBER_DAYS))] }
+				const feeds = !text ? [pageOf(filters, or)] : [
+					...(leads.length ? [pageOf({ ...filters, reference_doctype: "CRM Lead", reference_docname: ["in", leads] }, or)] : []),
+					...(number ? ["from", "to"].map((field) => pageOf({ ...recent, [field]: ["like", `%${number}%`] }, or)) : []),
+				]
+				pager = mergedPager(feeds, PAGE_SIZE)
 				contacts = {}
 			}
 			const [page] = await Promise.all([pager(), loadUsers()])
+			if (run !== loads) return
 			const have = new Set(more ? rows.value.map((row) => row.name) : [])
 			const fresh = page.rows.filter((row) => !have.has(row.name) && have.add(row.name)) // a call can match a number on both sides
 			Object.assign(contacts, await leadNames(fresh))
+			if (run !== loads) return
 			const shaped = fresh.map((row) => shape(row, contacts))
 			rows.value = more ? [...rows.value, ...shaped] : shaped
 			hasMore.value = page.more
@@ -161,10 +188,10 @@ export default function setup({ socket }) {
 			else if (window.innerWidth >= 768 && people.value.length) pickPerson(people.value[0])
 			else person.value = null
 		} catch (error) {
-			toast.error(error.messages?.[0] || error.message || "Could not load calls")
+			if (run === loads) toast.error(error.messages?.[0] || error.message || "Could not load calls")
 		} finally {
-			loading.value = false
-			loadingMore.value = false
+			if (run === loads) loading.value = false
+			if (more) loadingMore.value = false
 		}
 	}
 
@@ -290,6 +317,7 @@ export default function setup({ socket }) {
 		direction.value = ""
 		status.value = ""
 		evaluated.value = ""
+		length.value = ""
 	}
 
 	function formatDate(value) {
@@ -450,7 +478,7 @@ export default function setup({ socket }) {
 	const { apps: appMenu, open: appMenuOpen, openApp } = useAppMenu()
 
 	return {
-		theme, toggleTheme, appMenu, appMenuOpen, openApp, search, agent, direction, status, period, evaluated, evaluatedOptions: EVALUATED, rows, shown, hasMore, loading, selected, detail,
+		theme, toggleTheme, appMenu, appMenuOpen, openApp, search, agent, direction, status, period, evaluated, evaluatedOptions: EVALUATED, length, lengthOptions: LENGTHS, rows, hasMore, loading, selected, detail,
 		numberCapped: computed(() => Boolean(digitsOf(search.value)) && Number(period.value) > NUMBER_DAYS), people, person, personCalls, personLoading, personHasMore, pane, pickPerson, morePersonCalls,
 		find, matches, transcriptView, agentOptions, periods: PERIODS, directions: DIRECTIONS, statuses: STATUSES,
 		loadingMore, load, loadMore: () => load(true), open, seek, clearFilters,
@@ -552,6 +580,7 @@ function clock(seconds) {
 const THEME_KEY = "theme" // the key CRM and Helpdesk keep the theme under, so one choice holds across apps
 
 // Apps outside Studio that the switcher offers; every app shows as a gray glyph, the CRM side-panel button look.
+const CRM_GLYPH = `<svg width="16" height="16" viewBox="60 70 180 180" fill="currentColor" aria-hidden="true"><path d="M64.2141 90.301V111.862H214.339V140.214L160.187 193.146V208.993L139.705 208.885V193.146L85.6605 140.214H64.2141V149.269L118.259 202.202V230.23L181.634 230.769V202.202L235.786 149.269V90.301H64.2141Z"/></svg>` // CRM's own glyph, from crm/public/images/logo.svg
 const OTHER_APPS = [
 	{ name: "desk", title: "Desk", url: "/desk", icon: "lucide-house" },
 	{ name: "crm", title: "CRM", url: "/crm", glyph: CRM_GLYPH },
@@ -582,8 +611,6 @@ const STATUS_THEME = {
 	"No Answer": "red", Busy: "orange", Backlog: "gray", Canceled: "gray", Initiated: "gray", Queued: "gray", Ringing: "gray",
 	Failed: "red", Rejected: "red", High: "red", Urgent: "red", Medium: "gray", Low: "gray",
 }
-
-const CRM_GLYPH = `<svg width="16" height="16" viewBox="60 70 180 180" fill="currentColor" aria-hidden="true"><path d="M64.2141 90.301V111.862H214.339V140.214L160.187 193.146V208.993L139.705 208.885V193.146L85.6605 140.214H64.2141V149.269L118.259 202.202V230.23L181.634 230.769V202.202L235.786 149.269V90.301H64.2141Z"/></svg>` // CRM's own glyph, from crm/public/images/logo.svg
 
 const BUSY = ["Queued", "Transcribing", "Evaluating"]
 const STEPS = { Queued: "Queued · waiting for its turn", Transcribing: "Transcribing the recording…", Evaluating: "Scoring against the rubric…" }

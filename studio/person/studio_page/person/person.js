@@ -2,6 +2,10 @@ import { ref, computed, watch, nextTick, onUnmounted } from "vue"
 import { call, toast } from "frappe-ui"
 
 const LEAD = "CRM Lead"
+const SEARCH = "tatva_connect.search.api.search"
+// What an empty search means, by the index's own status; "ready" with no rows is a real no-match.
+const SEARCH_HINT = { too_short: "Type a little more", building: "Search is still being prepared", disabled: "Search is switched off" }
+const PROGRAM_FIELDS = ["name", "lead_name", "status", "lead_owner", "custom_vertical", "custom_group", "custom_current_program", "modified"]
 const PAGE = 50
 const TIMELINE_PAGE = 20
 const LEAD_FIELDS = ["name", "lead_name", "mobile_no", "email", "status", "custom_stage", "lead_owner", "custom_patient_id",
@@ -50,6 +54,7 @@ export default function setup() {
 
 	const denied = ref({}) // sources a read was refused on: found when first read, never asked up front
 	const tabs = computed(() => [{ label: "Timeline", value: "timeline", count: null }, { label: "Details", value: "details", count: null },
+		{ label: "Programs", value: "programs", count: badge("programs") },
 		...Object.entries(SOURCES).filter(([key]) => !denied.value[key]).map(([key, source]) => ({ label: source.label, value: key, count: badge(key) }))])
 	// A tab counts what it has loaded, once it is opened: "50+" while older rows remain; nothing is counted up front.
 	const badge = (key) => (lists.value[key] ? `${lists.value[key].length}${more.value[key] ? "+" : ""}` : null)
@@ -65,29 +70,20 @@ export default function setup() {
 		loadTab(value)
 	})
 
+	// Name words, mobile or lead ID through the site's one search index, under the user's own read scope.
 	async function search(value) {
 		const text = value.trim()
-		if (text.length < 2) {
+		if (!text) {
 			results.value = []
-			return
-		}
-		const isNumber = /^[\d\s+()-]+$/.test(text)
-		const numbers = isNumber ? mobileForms(text) : []
-		searchHint.value = isNumber && !numbers.length ? "Type the full mobile number" : ""
-		if (searchHint.value) {
-			results.value = []
+			searchHint.value = ""
 			return
 		}
 		searching.value = true
 		try {
-			// Both searches ride an index: an exact mobile match, or a name prefix ordered by the same column.
-			const [filters, order] = isNumber
-				? [{ mobile_no: ["in", numbers] }, "modified desc"]
-				: [{ lead_name: ["like", `${text}%`] }, "lead_name asc"]
-			results.value = await call("frappe.client.get_list", {
-				doctype: LEAD, filters, fields: ["name", "lead_name", "mobile_no", "custom_current_program", "status"],
-				order_by: order, limit_page_length: 20,
-			})
+			const reply = await call(SEARCH, { query: text, type: LEAD, limit: 20 })
+			if (value !== query.value) return // a newer search is on its way
+			searchHint.value = SEARCH_HINT[reply.status] || ""
+			results.value = reply.results.map((hit) => ({ name: hit.lead, lead_name: hit.lead_name, mobile_no: hit.phone || "", custom_current_program: hit.program }))
 		} catch (error) {
 			results.value = []
 			toast.error(error.messages?.[0] || error.message || "Search failed")
@@ -140,6 +136,14 @@ export default function setup() {
 				title: plain(row.notes) || taskKind(row.task_type) || "Task", owner_name: owner(row.assigned_to), when: row.creation,
 				custom_outcome: `Ticket #${row.ticket}` }))),
 	}
+	// The same mobile in other programs: an exact match on the mobile index, in both stored forms; none until the number is whole.
+	fetchers.programs = (start, limit) => {
+		const forms = mobileForms(person.value.mobile_no)
+		if (!forms.length) return Promise.resolve([])
+		return call("frappe.client.get_list", { doctype: LEAD, filters: { mobile_no: ["in", forms], name: ["!=", person.value.name] },
+			fields: PROGRAM_FIELDS, order_by: "modified desc", limit_start: start, limit_page_length: limit })
+			.then((rows) => rows.map((row) => ({ ...row, owner_name: owner(row.lead_owner), when: row.modified })))
+	}
 	for (const key of Object.keys(SOURCES).filter((key) => key !== "activities")) {
 		fetchers[key] = (start, limit) => readable(getList(key, person.value.name, SOURCES[key].fields, limit, start), [], () => deny(key))
 			.then((rows) => rows.map((row) => ({ when: row.creation, ...shape(key, row) })))
@@ -148,7 +152,7 @@ export default function setup() {
 	function feedsOf(key) {
 		const tasks = [["activities", fetchers.crmTasks], ["activities", fetchers.hdTasks]]
 		if (key === "activities") return tasks.map(([, fetch]) => fetch)
-		if (key !== "timeline") return [fetchers[key]]
+		if (key !== "timeline") return [fetchers[key]] // Programs is a lookup, never on the timeline
 		return [...Object.keys(SOURCES).filter((source) => source !== "activities").map((source) => [source, fetchers[source]]), ...tasks]
 			.map(([source, fetch]) => (start, limit) => fetch(start, limit).then((rows) => rows.map((row) => ({ ...timelineItem(source, row), when: row.when }))))
 	}
@@ -345,7 +349,8 @@ export default function setup() {
 	}
 
 	function openRow(key, row) {
-		if (key === "tickets") window.open(`/helpdesk/tickets/${row.name}`, "_blank")
+		if (key === "programs") window.open(`?lead=${encodeURIComponent(row.name)}`, "_blank")
+		else if (key === "tickets") window.open(`/helpdesk/tickets/${row.name}`, "_blank")
 		else if (key === "files") window.open(row.file_url, "_blank")
 		else if (key === "activities" && row.where === "Helpdesk") window.open(`/helpdesk/tickets/${row.ticket}`, "_blank")
 		else if (key === "activities") window.open(`/crm/leads/${person.value.name}#tasks`, "_blank")

@@ -338,7 +338,7 @@
          "$type": "variable",
          "name": "search"
         },
-        "placeholder": "Search name or number",
+        "placeholder": "Name, mobile or lead ID",
         "type": "text"
        },
        "componentSlots": {
@@ -443,6 +443,25 @@
         "flexShrink": 0,
         "width": "140px"
        },
+       "componentId": "FormControl-length",
+       "componentName": "FormControl",
+       "componentProps": {
+        "modelValue": {
+         "$type": "variable",
+         "name": "length"
+        },
+        "options": "{{ lengthOptions }}",
+        "type": "select"
+       },
+       "mobileStyles": {
+        "width": "calc(50% - 4px)"
+       }
+      },
+      {
+       "baseStyles": {
+        "flexShrink": 0,
+        "width": "140px"
+       },
        "componentId": "FormControl-evaluated",
        "componentName": "FormControl",
        "componentProps": {
@@ -465,7 +484,7 @@
        "componentName": "TextBlock",
        "componentProps": {
         "fontSize": "text-sm",
-        "text": "Number search covers the last 7 days"
+        "text": "Calls with no lead match the number for the last 7 days"
        },
        "visibilityCondition": "numberCapped"
       },
@@ -2780,7 +2799,7 @@
          "$type": "variable",
          "name": "search"
         },
-        "placeholder": "Search name or number",
+        "placeholder": "Name, mobile or lead ID",
         "type": "text"
        },
        "componentSlots": {
@@ -2885,6 +2904,25 @@
         "flexShrink": 0,
         "width": "140px"
        },
+       "componentId": "FormControl-length",
+       "componentName": "FormControl",
+       "componentProps": {
+        "modelValue": {
+         "$type": "variable",
+         "name": "length"
+        },
+        "options": "{{ lengthOptions }}",
+        "type": "select"
+       },
+       "mobileStyles": {
+        "width": "calc(50% - 4px)"
+       }
+      },
+      {
+       "baseStyles": {
+        "flexShrink": 0,
+        "width": "140px"
+       },
        "componentId": "FormControl-evaluated",
        "componentName": "FormControl",
        "componentProps": {
@@ -2907,7 +2945,7 @@
        "componentName": "TextBlock",
        "componentProps": {
         "fontSize": "text-sm",
-        "text": "Number search covers the last 7 days"
+        "text": "Calls with no lead match the number for the last 7 days"
        },
        "visibilityCondition": "numberCapped"
       },
@@ -4884,7 +4922,7 @@
  "frappe_app": "tatva_connect",
  "idx": 0,
  "is_standard": 1,
- "modified": "2026-12-30 02:20:03.395574",
+ "modified": "2026-12-30 03:13:14.425234",
  "modified_by": "Administrator",
  "name": "call_logs",
  "owner": "Administrator",
