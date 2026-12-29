@@ -87,6 +87,9 @@ export default function setup() {
 				doctype: LEAD, filters, fields: ["name", "lead_name", "mobile_no", "custom_current_program", "status"],
 				order_by: order, limit_page_length: 20,
 			})
+		} catch (error) {
+			results.value = []
+			toast.error(error.messages?.[0] || error.message || "Search failed")
 		} finally {
 			searching.value = false
 		}
@@ -100,16 +103,20 @@ export default function setup() {
 		counts.value = {}
 		stats.value = null
 		selectedCall.value = null
-		const [lead] = await call("frappe.client.get_list", { doctype: LEAD, filters: { name }, fields: LEAD_FIELDS, limit_page_length: 1 })
-		if (!lead) {
-			toast.error("This person could not be opened")
-			return
+		try {
+			const [lead] = await call("frappe.client.get_list", { doctype: LEAD, filters: { name }, fields: LEAD_FIELDS, limit_page_length: 1 })
+			if (!lead) {
+				toast.error("This person could not be opened")
+				return
+			}
+			await loadUsers()
+			person.value = { ...lead, owner_name: names[lead.lead_owner] || lead.lead_owner, custom_stage: taskKind(lead.custom_stage) }
+			history.replaceState(null, "", `?lead=${encodeURIComponent(name)}`)
+			await loadCounts(name)
+			tab.value === "timeline" ? loadTab("timeline") : (tab.value = "timeline")
+		} catch (error) {
+			toast.error(error.messages?.[0] || error.message || "This person could not be opened")
 		}
-		await loadUsers()
-		person.value = { ...lead, owner_name: names[lead.lead_owner] || lead.lead_owner, custom_stage: taskKind(lead.custom_stage) }
-		history.replaceState(null, "", `?lead=${encodeURIComponent(name)}`)
-		await loadCounts(name)
-		tab.value === "timeline" ? loadTab("timeline") : (tab.value = "timeline")
 	}
 
 	async function loadCounts(lead) {
@@ -272,10 +279,17 @@ export default function setup() {
 	async function openCall(row) {
 		selectedCall.value = row
 		callDetail.value = null
-		const [log, media] = await Promise.all([
-			call("crm.fcrm.doctype.crm_call_log.crm_call_log.get_call_log", { name: row.name }),
-			call("tatva_connect.storage.call_media.media_for", { call: row.name }),
-		])
+		let log, media
+		try {
+			[log, media] = await Promise.all([
+				call("crm.fcrm.doctype.crm_call_log.crm_call_log.get_call_log", { name: row.name }),
+				call("tatva_connect.storage.call_media.media_for", { call: row.name }),
+			])
+		} catch (error) {
+			if (selectedCall.value === row) selectedCall.value = null
+			toast.error(error.messages?.[0] || error.message || "Could not load this call")
+			return
+		}
 		if (selectedCall.value !== row) return
 		const audio = media.recording?.url || log.recording_url_path || ""
 		const transcript = media.transcript || {}
@@ -480,8 +494,8 @@ function plain(html) {
 // One status-to-colour map, the same in every Studio app here.
 const STATUS_THEME = {
 	Completed: "green", Done: "green", Resolved: "green", Approved: "green", Closed: "gray",
-	Open: "blue", Todo: "blue", New: "blue", "In Progress": "orange", Pending: "orange", Paused: "orange",
-	"No Answer": "orange", Busy: "orange", Backlog: "gray", Canceled: "gray",
+	Open: "blue", Todo: "blue", New: "blue", "In Progress": "blue", Pending: "orange", Paused: "orange",
+	"No Answer": "red", Busy: "orange", Backlog: "gray", Canceled: "gray", Initiated: "gray", Queued: "gray", Ringing: "gray",
 	Failed: "red", Rejected: "red", High: "red", Urgent: "red", Medium: "gray", Low: "gray",
 }
 
@@ -531,7 +545,7 @@ function escape(value) {
 	return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c])
 }
 
-const THEME_KEY = "tatva-studio-theme"
+const THEME_KEY = "theme" // the key CRM and Helpdesk keep the theme under, so one choice holds across apps
 
 // Apps outside Studio that the switcher offers; every app shows as a gray glyph, the CRM side-panel button look.
 const OTHER_APPS = [
@@ -559,7 +573,7 @@ function useAppMenu() {
 
 function useTheme() {
 	const saved = localStorage.getItem(THEME_KEY)
-	const theme = ref(saved || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"))
+	const theme = ref(saved || "light")
 	const apply = () => document.documentElement.setAttribute("data-theme", theme.value)
 	apply()
 	listen(window, "storage", (event) => {
