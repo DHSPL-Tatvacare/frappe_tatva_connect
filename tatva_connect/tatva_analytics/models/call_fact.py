@@ -135,7 +135,9 @@ def refresh(run):
 	# A call changes on its own row or on its media row, where the retry sweep stores audio Acefone publishes after the hangup.
 	stored = frappe.get_all("CRM Call Media", filters=[["modified", ">", since], ["modified", "<=", run.started]], pluck="name")
 	# A first load or Rebuild reads the window; after that any changed call counts, however old (a recording can land days later).
-	calls = [["type", "=", "Outgoing"], ["telephony_medium", "in", MEDIA], *([] if run.watermark else [["start_time", ">=", since]])]
+	# A call with no start time yet has not ended; its hangup bumps `modified`, so the next run reads it.
+	calls = [["type", "=", "Outgoing"], ["telephony_medium", "in", MEDIA], ["start_time", "is", "set"],
+	         *([] if run.watermark else [["start_time", ">=", since]])]
 	changed = frappe.get_all("CRM Call Log", fields=["name", "caller", "start_time"],
 	                         filters=[["modified", ">", since], ["modified", "<=", run.started], *calls])
 	if stored:

@@ -78,6 +78,22 @@ class TestCallFactRefresh(IntegrationTestCase):
 		refresh(add_to_date(start, minutes=10), add_to_date(start, minutes=40))
 		self.assertEqual(frappe.db.get_value(call_fact.TARGET, {"call_log": answered}, "f_norec"), 0)
 
+	def test_a_click_to_call_still_ringing_waits_for_its_hangup(self):
+		start = now_datetime()
+
+		def refresh():
+			call_fact.refresh(frappe._dict(started=now_datetime(), watermark=add_to_date(start, hours=-1),
+			                               window_days=call_fact.WINDOW_DAYS, write=engine.write, checkpoint=lambda: None))
+
+		ringing, ended = call(0, status="Initiated", start_time=None), call(20)
+		refresh()
+		self.assertFalse(frappe.db.exists(call_fact.TARGET, {"call_log": ringing}))
+		self.assertTrue(frappe.db.exists(call_fact.TARGET, {"call_log": ended}))
+		hangup = frappe.get_doc("CRM Call Log", ringing)
+		hangup.update({"status": "Completed", "start_time": start, "duration": 60}).save(ignore_permissions=True)
+		refresh()
+		self.assertTrue(frappe.db.exists(call_fact.TARGET, {"call_log": ringing}))
+
 
 class TestCallFactKeepsHistory(IntegrationTestCase):
 	def run_job(self, model, started, watermark=None):
